@@ -1,0 +1,5 @@
+<resources>
+    <color name="bg">#FFFFFF</color><color name="ink">#1B1D24</color><color name="dim">#626672</color>
+    <color name="chip">#ECEEF3</color><color name="accent">#C24A12</color><color name="track">#C9CCD5</color>
+    <color name="icon_bg">#161A23</color>
+</resources>

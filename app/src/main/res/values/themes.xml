@@ -1,0 +1,10 @@
+<resources>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/window</item></style>
+    <style name="Ring" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">@android:color/black</item></style>
+    <color name="window">#F3F4F7</color>
+    <style name="Btn">
+        <item name="android:background">@drawable/chip</item><item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">14sp</item><item name="android:gravity">center</item>
+        <item name="android:minHeight">44dp</item><item name="android:paddingHorizontal">14dp</item><item name="android:maxLines">1</item>
+    </style>
+</resources>

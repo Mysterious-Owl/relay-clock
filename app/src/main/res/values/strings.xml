@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Relay Clock</string>
+    <string name="w_clock">Clock and next alarm</string>
+    <string name="w_alarms">Alarms with switches</string>
+    <string name="w_timer">Timer</string>
+    <string name="w_stopwatch">Stopwatch</string>
+    <string name="w_world">World clock</string>
+</resources>

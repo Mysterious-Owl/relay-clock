@@ -1,0 +1,86 @@
+# Relay Clock
+
+An Android alarm clock for people who need more than one alarm. Set a **series**, such as 5:00 to 8:00 AM with a ring every 10–15 minutes, and manage it as a single alarm. It also has a stopwatch, timers, a world clock and home screen widgets.
+
+No ads, no accounts and no internet permission.
+
+<p>
+  <img src="docs/alarms.png" width="200" alt="Alarm list showing a series from 7 to 8 AM with five rings">
+  <img src="docs/series.png" width="200" alt="Series editor with a random gap of 10 to 15 minutes">
+  <img src="docs/ringing.png" width="200" alt="Ringing screen with snooze, stop this one and hold to stop all">
+  <img src="docs/widgets.png" width="200" alt="Alarm and stopwatch widgets on the home screen">
+</p>
+
+## Features
+
+**Alarm series**
+- Choose a start time, an end time and a limit of 2 to 30 rings.
+- Use a fixed gap, or a random one that changes every day so you don't get used to it.
+- See every ring time before you save.
+
+**Turning alarms off**
+- Skip only the next ring, skip the rest of the day, or switch everything off at once.
+- While an alarm rings, stop that ring, or press and hold to stop all the remaining ones. The hold is deliberate, so a sleepy tap can't cancel your morning.
+
+**Sounds**
+- Pick a tone, a song or your call ringtone, or get a random alarm tone or ringtone each time.
+- Optional slow fade-in and vibration. If a sound can't be played, a built-in tone rings instead.
+
+**Everything else**
+- Several timers at once, a stopwatch with laps, and a world clock.
+- Five widgets: alarms with switches, clock, timer, stopwatch and world clock.
+- Works with apps that set alarms and timers through Android's standard intents.
+- Light and dark themes.
+
+## Battery use
+
+Nothing runs in the background. The app gives Android one wake-up time, for the next ring, and then stops. There is no polling, no scheduled job and no permanent service. Ticking digits in widgets and notifications are drawn by Android itself.
+
+## Install
+
+You need Android 14 or newer. There is no ready-made download yet, so build it from source:
+
+1. Install [Android Studio](https://developer.android.com/studio), including Android SDK 37.
+2. Clone this repository and open it in Android Studio once, so it creates `local.properties`.
+3. Connect your phone with USB debugging on, then run:
+
+```bash
+./gradlew :app:assembleRelease
+adb install app/build/outputs/apk/release/app-release.apk
+```
+
+The command line needs `JAVA_HOME` set to JDK 17 or newer. Release builds are signed with your local debug key, which is fine for your own phone but not for publishing.
+
+### First run
+
+The app shows a card for each setting that could stop an alarm from ringing properly. Allow them all:
+
+| Permission | Why |
+|---|---|
+| Notifications and full-screen alarms | Show the ringing screen |
+| Appear on top | Keep the Stop button visible when another app, such as an always-on display, covers the lock screen |
+| Ignore battery optimisation | Stop the phone from putting the app to sleep |
+
+## Limits
+
+- An alarm can't ring while the phone is powered off. If the phone starts again within 10 minutes of a missed ring, it rings then. After that you get a "missed alarm" notification.
+- Force-stopping the app cancels its alarms until you open it again.
+- When you're already using the phone, an alarm appears as a banner instead of a full screen. This is standard Android behaviour.
+
+## Status
+
+This is an early version. Single alarms, snooze and timers have been tested on a Galaxy S25 with Android 17. Series and the alarm, timer and stopwatch widgets have been tested on an emulator. Keep a backup alarm until you trust it on your own phone.
+
+## How it works
+
+Kotlin and Jetpack Compose, with no database or dependency injection.
+
+| Path | Contents |
+|---|---|
+| `core/Alarm.kt` | Ring-time calculations in plain Kotlin, covered by unit tests |
+| `core/Clock.kt` | Every state change goes through here, which saves it and schedules the next wake-up |
+| `core/Store.kt` | Saved state, readable after a reboot before the phone is unlocked |
+| `ring/` | The ringing service, screen and sounds |
+| `widget/`, `ui/` | Widgets and app screens |
+
+Run the tests with `./gradlew :app:testDebugUnitTest`.

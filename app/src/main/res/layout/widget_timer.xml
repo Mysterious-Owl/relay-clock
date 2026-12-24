@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:padding="14dp" android:orientation="vertical" android:gravity="center">
+    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Timer" android:textSize="13sp" android:textColor="@color/dim" android:padding="4dp"/>
+    <LinearLayout android:id="@+id/presets" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <TextView android:id="@+id/p1" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="0dp" android:text="1m"/>
+        <TextView android:id="@+id/p2" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="0dp" android:layout_marginStart="6dp" android:text="5m"/>
+        <TextView android:id="@+id/p3" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="0dp" android:layout_marginStart="6dp" android:text="10m"/>
+        <TextView android:id="@+id/p4" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="0dp" android:layout_marginStart="6dp" android:text="25m"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/active" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <Chronometer android:id="@+id/chrono" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="34sp" android:fontFamily="sans-serif-light" android:textColor="@color/ink" android:layout_gravity="center" android:countDown="true"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:id="@+id/toggle" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp"/>
+            <TextView android:id="@+id/cancel" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Cancel"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

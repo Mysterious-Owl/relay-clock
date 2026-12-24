@@ -1,0 +1,125 @@
+package dev.relay.clock.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import dev.relay.clock.MainActivity
+import dev.relay.clock.R
+import dev.relay.clock.core.*
+import dev.relay.clock.ui.cityName
+import java.time.ZoneId
+
+/**
+ * Widgets redraw only when something changes. Ticking digits are TextClock and Chronometer,
+ * which the launcher draws while the home screen is visible, so nothing here polls.
+ */
+open class BaseWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.refresh(ctx, Store.get(ctx))
+}
+class ClockWidget : BaseWidget()
+class AlarmsWidget : BaseWidget()
+class TimerWidget : BaseWidget()
+class StopwatchWidget : BaseWidget()
+class WorldWidget : BaseWidget()
+
+object Widgets {
+    fun refresh(ctx: Context, s: State) {
+        val m = AppWidgetManager.getInstance(ctx) ?: return
+        fun put(c: Class<*>, build: () -> RemoteViews) {
+            val ids = m.getAppWidgetIds(ComponentName(ctx, c))
+            if (ids.isNotEmpty()) m.updateAppWidget(ids, build())
+        }
+        put(ClockWidget::class.java) { clock(ctx, s) }
+        put(AlarmsWidget::class.java) { alarms(ctx, s) }
+        put(TimerWidget::class.java) { timer(ctx, s) }
+        put(StopwatchWidget::class.java) { stopwatch(ctx, s) }
+        put(WorldWidget::class.java) { world(ctx, s) }
+    }
+
+    private fun views(ctx: Context, layout: Int) = RemoteViews(ctx.packageName, layout)
+    private fun RemoteViews.show(id: Int, on: Boolean) = setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
+
+    private fun nextText(ctx: Context, s: State) = when {
+        s.paused -> "All alarms off"
+        s.armedAt == 0L -> "No alarms set"
+        else -> "${Format.time(ctx, s.armedAt)} ${Format.dayOf(s.armedAt)}"
+    }
+
+    private fun clock(ctx: Context, s: State) = views(ctx, R.layout.widget_clock).apply {
+        setTextViewText(R.id.next, nextText(ctx, s))
+        setOnClickPendingIntent(android.R.id.background, Notify.openApp(ctx, 0))
+    }
+
+    private fun alarms(ctx: Context, s: State) = views(ctx, R.layout.widget_alarms).apply {
+        setTextViewText(R.id.next, nextText(ctx, s))
+        setOnClickPendingIntent(R.id.next, Notify.openApp(ctx, 0))
+        setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java).putExtra("new", true).setData(Uri.parse("relay:new")), PendingIntent.FLAG_IMMUTABLE))
+        setTextViewText(R.id.all, if (s.paused) "Turn alarms on" else "All off")
+        setOnClickPendingIntent(R.id.all, Notify.action(ctx, "pauseAll"))
+        show(R.id.skip, s.armedAt != 0L)
+        setOnClickPendingIntent(R.id.skip, Notify.action(ctx, "skipNext"))
+
+        val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
+        s.alarms.forEach { a ->
+            val on = a.enabled && !s.paused
+            items.addItem(a.id, views(ctx, R.layout.widget_alarm_row).apply {
+                setTextViewText(R.id.time, Format.times(ctx, a))
+                setTextViewText(R.id.detail, listOf(a.label, if (a.series) Format.gap(a) else "", Format.days(a.days)).filter(String::isNotBlank).joinToString(" · "))
+                setImageViewResource(R.id.toggle, if (on) R.drawable.toggle_on else R.drawable.toggle_off)
+                setContentDescription(R.id.toggle, if (on) "On" else "Off")
+                setFloat(R.id.time, "setAlpha", if (on) 1f else 0.5f)
+                setOnClickFillInIntent(R.id.row, Intent().putExtra("do", "toggle").putExtra("id", a.id))
+            })
+        }
+        setRemoteAdapter(R.id.list, items.build())
+        setEmptyView(R.id.list, R.id.empty)
+        // Mutable so each row can add its own alarm id; the target is our own private receiver.
+        setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(
+            ctx, 1, Intent(ctx, ActionReceiver::class.java), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+    }
+
+    private fun timer(ctx: Context, s: State) = views(ctx, R.layout.widget_timer).apply {
+        val t = s.timers.filter { it.running }.minByOrNull { it.endElapsed } ?: s.timers.firstOrNull()
+        show(R.id.presets, t == null); show(R.id.active, t != null)
+        setOnClickPendingIntent(R.id.title, Notify.openApp(ctx, 3))
+        listOf(R.id.p1 to 1, R.id.p2 to 5, R.id.p3 to 10, R.id.p4 to 25).forEach { (id, min) ->
+            setOnClickPendingIntent(id, Notify.action(ctx, "timerStart", min * 60_000L))
+        }
+        if (t != null) {
+            val base = if (t.running) t.endElapsed else SystemClock.elapsedRealtime() + t.remainMs
+            setChronometer(R.id.chrono, base, null, t.running)
+            setTextViewText(R.id.toggle, if (t.running) "Pause" else "Resume")
+            setOnClickPendingIntent(R.id.toggle, Notify.action(ctx, "timerToggle", t.id))
+            setOnClickPendingIntent(R.id.cancel, Notify.action(ctx, "timerRemove", t.id))
+        }
+    }
+
+    private fun stopwatch(ctx: Context, s: State) = views(ctx, R.layout.widget_stopwatch).apply {
+        val now = SystemClock.elapsedRealtime()
+        setChronometer(R.id.chrono, now - s.stopwatch.elapsed(now), null, s.stopwatch.running)
+        setTextViewText(R.id.toggle, if (s.stopwatch.running) "Pause" else if (s.stopwatch.accumulated > 0) "Resume" else "Start")
+        setOnClickPendingIntent(R.id.toggle, Notify.action(ctx, "swToggle"))
+        setOnClickPendingIntent(R.id.cancel, Notify.action(ctx, "swReset"))
+        setOnClickPendingIntent(R.id.title, Notify.openApp(ctx, 2))
+    }
+
+    private fun world(ctx: Context, s: State) = views(ctx, R.layout.widget_world).apply {
+        setOnClickPendingIntent(android.R.id.background, Notify.openApp(ctx, 1))
+        removeAllViews(R.id.cities)
+        val zones = s.cities.ifEmpty { listOf(ZoneId.systemDefault().id) }
+        zones.take(4).forEach { zone ->
+            addView(R.id.cities, views(ctx, R.layout.widget_world_row).apply {
+                setTextViewText(R.id.city, cityName(zone))
+                setString(R.id.clock, "setTimeZone", zone)
+            })
+        }
+    }
+}

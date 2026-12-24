@@ -1,0 +1,70 @@
+package dev.relay.clock
+
+import dev.relay.clock.core.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.*
+
+class ScheduleTest {
+    private val zone = ZoneId.of("Asia/Kolkata")
+    private fun at(d: Int, h: Int, m: Int, z: ZoneId = zone) =
+        LocalDateTime.of(2026, 12, d, h, m).atZone(z).toInstant().toEpochMilli()
+    private val series = Alarm(id = 7, series = true, start = 300, end = 480, maxRings = 12)
+
+    @Test fun `fixed 15 minute series stops at the cap of 12`() {
+        assertEquals((0 until 12).map { it * 15 }, Schedule.offsets(series, 1))
+    }
+    @Test fun `without a tight cap the series includes the end time`() {
+        assertEquals(13, Schedule.offsets(series.copy(maxRings = 30), 1).size)
+        assertEquals(180, Schedule.offsets(series.copy(maxRings = 30), 1).last())
+    }
+    @Test fun `random gaps stay in range, hold still within a day and differ between days`() {
+        val r = series.copy(gapMin = 10, gapMax = 15)
+        val runs = (0L..400L).map { Schedule.offsets(r, it) }
+        runs.forEach { run ->
+            assertTrue(run.size <= 12 && run.last() <= 180)
+            assertTrue(run.zipWithNext { a, b -> b - a }.all { it in 10..15 })
+        }
+        assertEquals((10..15).toSet(), runs.flatMap { it.zipWithNext { a, b -> b - a } }.toSet())
+        assertEquals(runs[3], Schedule.offsets(r, 3))
+        assertTrue(runs.toSet().size > 350)
+    }
+    @Test fun `stepping through a one time series visits every ring then ends`() {
+        val a = Schedule.arm(series, at(24, 22, 0), zone)
+        var now = at(24, 22, 0); val seen = ArrayList<Long>()
+        while (true) { now = Schedule.next(a, now, zone) ?: break; seen += now }
+        assertEquals(12, seen.size); assertEquals(at(25, 5, 0), seen.first()); assertEquals(at(25, 7, 45), seen.last())
+    }
+    @Test fun `switching on mid series keeps the rings left today`() {
+        assertEquals(at(24, 5, 45), Schedule.next(Schedule.arm(series, at(24, 5, 31), zone), at(24, 5, 31), zone))
+    }
+    @Test fun `series across midnight continues on the next day`() {
+        val a = series.copy(start = 1410, end = 60, days = setOf(DayOfWeek.THURSDAY)) // Dec 24 is a Thursday
+        assertEquals(at(25, 0, 15), Schedule.next(a, at(25, 0, 1), zone))
+        assertEquals(at(31, 23, 30), Schedule.next(a, at(25, 1, 0), zone))
+    }
+    @Test fun `skip next drops one ring only`() {
+        val a = series.copy(days = DayOfWeek.entries.toSet())
+        assertEquals(at(24, 5, 15), Schedule.next(Schedule.skipNext(a, at(24, 1, 0), zone), at(24, 1, 0), zone))
+        val weekly = Alarm(1, start = 420, days = setOf(DayOfWeek.FRIDAY))
+        assertEquals(LocalDateTime.of(2027, 1, 1, 7, 0).atZone(zone).toInstant().toEpochMilli(),
+            Schedule.next(Schedule.skipNext(weekly, at(24, 12, 0), zone), at(24, 12, 0), zone))
+    }
+    @Test fun `stop the rest resumes tomorrow`() {
+        val a = Schedule.stopRest(series.copy(days = DayOfWeek.entries.toSet()), at(24, 5, 30), zone)
+        assertEquals(at(25, 5, 0), Schedule.next(a, at(24, 5, 31), zone))
+    }
+    @Test fun `spring clock change never rings twice at once`() {
+        val ny = ZoneId.of("America/New_York")
+        val rings = Schedule.ringsOn(series.copy(start = 90, end = 240, maxRings = 30), LocalDate.of(2026, 3, 8), ny)
+        assertEquals(rings.distinct().sorted(), rings)
+    }
+    @Test fun `state survives saving and loading`() {
+        val s = State(
+            alarms = listOf(series.copy(days = setOf(DayOfWeek.MONDAY), label = "Up \"now\"", soundUri = "content://x", sound = SoundMode.RANDOM_ANY)),
+            snoozes = mapOf(7L to 99L), timers = listOf(CountTimer(1, 2, 3, 4, 5)),
+            stopwatch = Stopwatch(1, 2, 3, listOf(4, 5)), armedAt = 9, armedIds = listOf(7), lastSound = "a", bootCount = 2, paused = true)
+        assertEquals(s, Codec.decode(Codec.encode(s)))
+        assertEquals(State(), Codec.decode(Codec.encode(State())))
+    }
+}
