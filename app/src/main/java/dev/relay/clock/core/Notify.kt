@@ -14,11 +14,13 @@ import dev.relay.clock.R
 import dev.relay.clock.ring.Ring
 import dev.relay.clock.ring.RingActivity
 import dev.relay.clock.ring.RingService
+import java.time.ZoneId
 
 object Notify {
     const val RING_ID = 1
     private const val STOPWATCH_ID = 2
     private const val MISSED_ID = 3
+    private const val UPCOMING_ID = 4
 
     private fun manager(ctx: Context) = ctx.getSystemService(NotificationManager::class.java)
 
@@ -29,6 +31,7 @@ object Notify {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
             NotificationChannel("running", "Running timers and stopwatch", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel("upcoming", "Upcoming alarm", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel("missed", "Missed alarms", NotificationManager.IMPORTANCE_DEFAULT),
         ))
         return NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat).setColor(0xFFFF8A4C.toInt())
@@ -69,6 +72,24 @@ object Notify {
         builder(ctx, "missed").setContentTitle("Missed alarm").setAutoCancel(true).setContentIntent(openApp(ctx, 0))
             .setContentText(listOf(Format.time(ctx, at), label).filter(String::isNotBlank).joinToString(" · ")).build(),
     )
+
+    /** A quiet "next alarm" notice with skip buttons. */
+    fun upcoming(ctx: Context, s: State, now: Long) {
+        val at = s.armedAt
+        val lead = s.settings.upcomingMin
+        val due = lead == Settings.ALWAYS || at - now <= lead * 60_000L
+        val a = s.alarms.firstOrNull { it.id in s.armedIds }
+        if (at <= now || lead == 0 || !due || a == null || s.upcomingDismissed == at) return manager(ctx).cancel(UPCOMING_ID)
+        val snoozed = s.snoozes[a.id] == at
+        val left = Schedule.runContaining(a, at, ZoneId.systemDefault()).count { it >= at }
+        manager(ctx).notify(UPCOMING_ID, builder(ctx, "upcoming")
+            .setContentTitle((if (snoozed) "Snoozed to " else "Alarm at ") + "${Format.time(ctx, at)} ${Format.dayOf(at)}")
+            .setContentText(listOf(a.label, if (a.series && !snoozed) "$left rings left, ${Format.gap(a)}" else "").filter(String::isNotBlank).joinToString(" · ").ifEmpty { null })
+            .setSilent(true).setOngoing(lead == Settings.ALWAYS).setShowWhen(false).setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(openApp(ctx, 0)).setDeleteIntent(action(ctx, "upcomingDismissed", at))
+            .addAction(0, if (snoozed) "Cancel snooze" else "Skip", action(ctx, "skipNext"))
+            .apply { if (a.series && left > 1 && !snoozed) addAction(0, "Skip all $left", action(ctx, "skipAll")) }.build())
+    }
 
     /** Android draws the ticking digits itself, so these cost nothing while they are showing. */
     fun ongoing(ctx: Context, s: State) {

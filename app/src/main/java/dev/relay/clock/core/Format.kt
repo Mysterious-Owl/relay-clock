@@ -13,6 +13,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 object Format {
+    fun count(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
+
     private fun clock(ctx: Context) = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm a", Locale.getDefault())
 
     fun time(ctx: Context, ms: Long): String = clock(ctx).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
@@ -44,6 +46,17 @@ object Format {
         days.size == 5 && DayOfWeek.SATURDAY !in days && DayOfWeek.SUNDAY !in days -> "Weekdays"
         else -> days.sorted().joinToString(" ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
     }
+
+    /** When an alarm repeats: "Once", "Weekdays", "25 Dec, 1 Jan". */
+    fun repeat(a: Alarm): String {
+        if (a.dates.isEmpty()) return days(a.days)
+        val fmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+        val shown = a.dates.sorted().take(3).joinToString(", ") { LocalDate.ofEpochDay(it).format(fmt) }
+        return if (a.dates.size > 3) "$shown and ${a.dates.size - 3} more" else shown
+    }
+
+    fun dateTime(ctx: Context, ms: Long): String =
+        DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault()).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())) + ", " + time(ctx, ms)
 
     fun dayOf(ms: Long): String {
         val d = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()

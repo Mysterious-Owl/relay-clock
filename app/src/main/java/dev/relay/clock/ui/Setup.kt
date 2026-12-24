@@ -14,7 +14,6 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -85,23 +84,14 @@ private fun Context.open(action: String, data: Uri? = null) {
 
 /** Asks the launcher to place a widget, so nobody has to dig through the widget picker. */
 @Composable
-fun AddWidgetButton() {
+fun AddWidgetCard() {
     val ctx = LocalContext.current
     val manager = remember { AppWidgetManager.getInstance(ctx) }
     if (!manager.isRequestPinAppWidgetSupported) return
-    var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton({ open = true }) { Text("Add a widget") } }
-    if (open) AlertDialog({ open = false }, confirmButton = { TextButton({ open = false }) { Text("Close") } }, title = { Text("Add a widget") }, text = {
-        Column {
-            listOf(
-                R.string.w_alarms to AlarmsWidget::class.java, R.string.w_clock to ClockWidget::class.java, R.string.w_timer to TimerWidget::class.java,
-                R.string.w_stopwatch to StopwatchWidget::class.java, R.string.w_world to WorldWidget::class.java,
-            ).forEach { (name, type) ->
-                Text(stringResource(name), Modifier.fillMaxWidth().clickable {
-                    manager.requestPinAppWidget(ComponentName(ctx, type), null, null)
-                    open = false
-                }.padding(vertical = 14.dp))
-            }
-        }
-    })
+    Card("Add a widget to the home screen") {
+        listOf(
+            R.string.w_alarms to AlarmsWidget::class.java, R.string.w_clock to ClockWidget::class.java, R.string.w_timer to TimerWidget::class.java,
+            R.string.w_stopwatch to StopwatchWidget::class.java, R.string.w_world to WorldWidget::class.java,
+        ).forEach { (name, type) -> LinkRow(stringResource(name)) { manager.requestPinAppWidget(ComponentName(ctx, type), null, null) } }
+    }
 }

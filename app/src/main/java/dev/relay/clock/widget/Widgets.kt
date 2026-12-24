@@ -72,7 +72,7 @@ object Widgets {
             val on = a.enabled && !s.paused
             items.addItem(a.id, views(ctx, R.layout.widget_alarm_row).apply {
                 setTextViewText(R.id.time, Format.times(ctx, a))
-                setTextViewText(R.id.detail, listOf(a.label, if (a.series) Format.gap(a) else "", Format.days(a.days)).filter(String::isNotBlank).joinToString(" · "))
+                setTextViewText(R.id.detail, listOf(a.label, if (a.series) Format.gap(a) else "", Format.repeat(a)).filter(String::isNotBlank).joinToString(" · "))
                 setImageViewResource(R.id.toggle, if (on) R.drawable.toggle_on else R.drawable.toggle_off)
                 setContentDescription(R.id.toggle, if (on) "On" else "Off")
                 setFloat(R.id.time, "setAlpha", if (on) 1f else 0.5f)

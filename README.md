@@ -5,8 +5,9 @@ An Android alarm clock for people who need more than one alarm. Set a **series**
 No ads, no accounts and no internet permission.
 
 <p>
-  <img src="docs/alarms.png" width="200" alt="Alarm list showing a series from 7 to 8 AM with five rings">
+  <img src="docs/alarms.png" width="200" alt="Alarm list with a series from 5 to 8 AM and an alarm on chosen dates">
   <img src="docs/series.png" width="200" alt="Series editor with a random gap of 10 to 15 minutes">
+  <img src="docs/dates.png" width="200" alt="Calendar with two dates picked for an alarm">
   <img src="docs/ringing.png" width="200" alt="Ringing screen with snooze, stop this one and hold to stop all">
   <img src="docs/widgets.png" width="200" alt="Alarm and stopwatch widgets on the home screen">
 </p>
@@ -17,24 +18,30 @@ No ads, no accounts and no internet permission.
 - Choose a start time, an end time and a limit of 2 to 30 rings.
 - Use a fixed gap, or a random one that changes every day so you don't get used to it.
 - See every ring time before you save.
+- Repeat on days of the week, or pick exact dates from a calendar.
 
 **Turning alarms off**
+- An upcoming alarm notification lets you skip the next ring. Choose how early it appears, or turn it off.
+- Press and hold an alarm to select several, then switch them on or off, or delete them.
 - Skip only the next ring, skip the rest of the day, or switch everything off at once.
 - While an alarm rings, stop that ring, or press and hold to stop all the remaining ones. The hold is deliberate, so a sleepy tap can't cancel your morning.
 
 **Sounds**
-- Pick a tone, a song or your call ringtone, or get a random alarm tone or ringtone each time.
+- Pick a tone, a song or your call ringtone, or get a random one each time.
+- Build a sound library: choose which tones random alarms may use, and add your own songs.
 - Optional slow fade-in and vibration. If a sound can't be played, a built-in tone rings instead.
 
 **Everything else**
 - Several timers at once, a stopwatch with laps, and a world clock.
-- Five widgets: alarms with switches, clock, timer, stopwatch and world clock.
+- Save stopwatch runs with a name, date and laps.
+- Set defaults for new alarms in Settings.
+- Five widgets: alarms with switches, clock, timer, stopwatch and world clock. Add them from Settings.
 - Works with apps that set alarms and timers through Android's standard intents.
-- Light and dark themes.
+- Light and dark themes, with optional wallpaper colours.
 
 ## Battery use
 
-Nothing runs in the background. The app gives Android one wake-up time, for the next ring, and then stops. There is no polling, no scheduled job and no permanent service. Ticking digits in widgets and notifications are drawn by Android itself.
+Nothing runs in the background. The app gives Android one wake-up time, for the next ring, and then stops. The upcoming alarm notification waits until the phone is already awake. There is no polling, no scheduled job and no permanent service. Ticking digits in widgets and notifications are drawn by Android itself.
 
 ## Install
 
@@ -76,7 +83,7 @@ The app shows a card for each setting that could stop an alarm from ringing prop
 
 ## Status
 
-This is an early version. Single alarms, snooze and timers have been tested on a Galaxy S25 with Android 17. Series and the alarm, timer and stopwatch widgets have been tested on an emulator. Keep a backup alarm until you trust it on your own phone.
+This is an early version. Single alarms, snooze and timers have been tested on a Galaxy S25 with Android 17. Series, the sound library and the alarm, timer and stopwatch widgets have been tested on an emulator. Keep a backup alarm until you trust it on your own phone.
 
 ## How it works
 

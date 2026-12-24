@@ -23,6 +23,8 @@ data class Alarm(
     val maxRings: Int = 12,
     /** Empty means one time only, on [onceDay]. */
     val days: Set<DayOfWeek> = emptySet(),
+    /** Chosen calendar dates, as epoch days. Used instead of [days] when not empty. */
+    val dates: Set<Long> = emptySet(),
     val onceDay: Long = 0,
     val label: String = "",
     val enabled: Boolean = true,
@@ -64,7 +66,8 @@ object Schedule {
     private fun today(now: Long, zone: ZoneId) = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
 
     private fun activeDates(a: Alarm, now: Long, zone: ZoneId): Sequence<LocalDate> =
-        if (a.days.isEmpty()) sequenceOf(LocalDate.ofEpochDay(a.onceDay))
+        if (a.dates.isNotEmpty()) a.dates.sorted().asSequence().map(LocalDate::ofEpochDay)
+        else if (a.days.isEmpty()) sequenceOf(LocalDate.ofEpochDay(a.onceDay))
         else {
             // Yesterday covers a series that crosses midnight; 15 days covers a skipped weekly alarm.
             val today = today(now, zone)
@@ -87,7 +90,10 @@ object Schedule {
 
     /** Switches an alarm on. One-time alarms get the nearest day that still has a ring left. */
     fun arm(a: Alarm, now: Long, zone: ZoneId): Alarm {
-        val on = a.copy(enabled = true, skipUntil = 0)
+        // Dates that have passed are dropped; if none are left it becomes a one-time alarm.
+        val left = a.dates.filterTo(LinkedHashSet()) { d -> ringsOn(a, LocalDate.ofEpochDay(d), zone).last() > now }
+        val on = a.copy(enabled = true, skipUntil = 0, dates = left)
+        if (left.isNotEmpty()) return on
         if (a.days.isNotEmpty()) return on
         val today = today(now, zone)
         val day = (-1L..1L).map { today.plusDays(it) }.first { d -> ringsOn(on, d, zone).any { it > now } }

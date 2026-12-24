@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.relay.clock.core.Look
 import dev.relay.clock.core.State
 import dev.relay.clock.core.Store
 import kotlinx.coroutines.delay
@@ -36,8 +37,24 @@ private val Light = lightColorScheme(
 val Digits = TextStyle(fontWeight = FontWeight.Light, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp)
 
 @Composable
-fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
+fun AppTheme(dark: Boolean = darkChosen(), wallpaper: Boolean = false, content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    MaterialTheme(
+        colorScheme = when {
+            wallpaper && dark -> dynamicDarkColorScheme(ctx)
+            wallpaper -> dynamicLightColorScheme(ctx)
+            dark -> Dark
+            else -> Light
+        }, content = content,
+    )
+}
+
+@Composable
+fun darkChosen(): Boolean = when (appState().settings.look) {
+    Look.SYSTEM -> isSystemInDarkTheme()
+    Look.LIGHT -> false
+    Look.DARK -> true
+}
 
 @Composable
 fun appState(): State = Store.flow(LocalContext.current).collectAsState().value

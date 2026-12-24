@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.AlarmClock
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,25 +19,37 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import dev.relay.clock.core.Alarm
 import dev.relay.clock.core.Clock
+import dev.relay.clock.core.Store
 import dev.relay.clock.ui.*
 import java.time.DayOfWeek
 
 class MainActivity : ComponentActivity() {
     private var tab by mutableIntStateOf(0)
     private var editing by mutableStateOf<Alarm?>(null)
+    private var page by mutableStateOf("") // "", settings, library or history
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handle(intent) else tab = savedInstanceState.getInt("tab")
+        if (savedInstanceState == null) handle(intent) else {
+            tab = savedInstanceState.getInt("tab")
+            page = savedInstanceState.getString("page").orEmpty()
+        }
         setContent {
-            AppTheme {
+            val dark = darkChosen()
+            LaunchedEffect(dark) { SystemBarStyle.auto(0, 0) { dark }.let { enableEdgeToEdge(it, it) } }
+            AppTheme(dark, appState().settings.wallpaperColors) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val alarm = editing
                     if (alarm != null) {
                         BackHandler { editing = null }
                         EditorScreen(alarm, onClose = { editing = null })
-                    } else Home()
+                    } else when (page) {
+                        "settings" -> SettingsScreen({ page = "library" }, { page = "" })
+                        "library" -> LibraryScreen { page = "settings" }
+                        "history" -> HistoryScreen { page = "" }
+                        else -> Home()
+                    }
                 }
             }
         }
@@ -55,6 +68,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt("tab", tab)
+        outState.putString("page", page)
     }
 
     @Composable
@@ -70,23 +84,23 @@ class MainActivity : ComponentActivity() {
         }) { pad ->
             Box(Modifier.padding(pad).fillMaxSize()) {
                 when (tab) {
-                    0 -> AlarmsScreen(onEdit = { editing = it }, onNew = { editing = newAlarm() })
+                    0 -> AlarmsScreen({ editing = it }, { editing = newAlarm() }, { page = "settings" })
                     1 -> WorldScreen()
-                    2 -> StopwatchScreen()
+                    2 -> StopwatchScreen { page = "history" }
                     else -> TimerScreen()
                 }
             }
         }
     }
 
-    private fun newAlarm() = Alarm(id = System.currentTimeMillis())
+    private fun newAlarm() = Store.get(this).settings.defaults.copy(id = System.currentTimeMillis())
 
     private fun handle(intent: Intent) {
         // Only the permission-protected alias may create things on behalf of other apps.
         val viaAlias = intent.component?.className?.endsWith("AlarmIntents") == true
         when {
-            intent.getBooleanExtra("new", false) -> { tab = 0; editing = newAlarm() }
-            intent.hasExtra("tab") -> { tab = intent.getIntExtra("tab", 0).coerceIn(0, 3); editing = null }
+            intent.getBooleanExtra("new", false) -> { tab = 0; page = ""; editing = newAlarm() }
+            intent.hasExtra("tab") -> { tab = intent.getIntExtra("tab", 0).coerceIn(0, 3); page = ""; editing = null }
             !viaAlias -> Unit
             intent.action == AlarmClock.ACTION_SHOW_ALARMS -> tab = 0
             intent.action == AlarmClock.ACTION_SHOW_TIMERS -> tab = 3

@@ -10,6 +10,7 @@ import dev.relay.clock.ring.RingService
 class FireReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val s = Store.get(ctx)
+        if (intent.action == UPCOMING) return Clock.update(ctx)
         if (intent.action == TIMER) {
             val done = s.timers.filter { it.running && it.endElapsed <= SystemClock.elapsedRealtime() }
             if (done.isNotEmpty()) RingService.ring(ctx, timerMs = done.first().totalMs)
@@ -24,6 +25,7 @@ class FireReceiver : BroadcastReceiver() {
     companion object {
         const val ALARM = "dev.relay.clock.ALARM"
         const val TIMER = "dev.relay.clock.TIMER"
+        const val UPCOMING = "dev.relay.clock.UPCOMING"
     }
 }
 
@@ -45,6 +47,8 @@ class ActionReceiver : BroadcastReceiver() {
             "toggle" -> Clock.toggle(ctx, id)
             "pauseAll" -> Clock.setPaused(ctx, !Store.get(ctx).paused)
             "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else Clock.skipNext(ctx, it) } }
+            "skipAll" -> Store.get(ctx).let { s -> s.armedIds.forEach { Clock.stopRest(ctx, it, s.armedAt) } }
+            "upcomingDismissed" -> Clock.update(ctx) { it.copy(upcomingDismissed = id) }
             "timerStart" -> Clock.startTimer(ctx, id)
             "timerToggle" -> Clock.toggleTimer(ctx, id)
             "timerAdd" -> Clock.extendTimer(ctx, id)

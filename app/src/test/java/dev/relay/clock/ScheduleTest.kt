@@ -64,7 +64,28 @@ class ScheduleTest {
             alarms = listOf(series.copy(days = setOf(DayOfWeek.MONDAY), label = "Up \"now\"", soundUri = "content://x", sound = SoundMode.RANDOM_ANY)),
             snoozes = mapOf(7L to 99L), timers = listOf(CountTimer(1, 2, 3, 4, 5)),
             stopwatch = Stopwatch(1, 2, 3, listOf(4, 5)), armedAt = 9, armedIds = listOf(7), lastSound = "a", bootCount = 2, paused = true)
+        val full = s.copy(
+            alarms = s.alarms.map { it.copy(dates = setOf(20811L, 20815L)) }, runs = listOf(Run(1, "5k", 2, 3, listOf(4L))), upcomingDismissed = 8,
+            settings = Settings(Alarm(0, vibrate = false), Settings.ALWAYS, Look.DARK, true, setOf("t"), listOf(Song("u", "n"))))
+        assertEquals(full, Codec.decode(Codec.encode(full)))
         assertEquals(s, Codec.decode(Codec.encode(s)))
         assertEquals(State(), Codec.decode(Codec.encode(State())))
+    }
+    @Test fun `alarms saved by version 0_1 still load`() {
+        val old = """{"alarms":[{"id":5,"series":true,"start":1140,"end":1290,"gapMin":15,"gapMax":15,"max":13,"days":[5,6],"once":0,"label":"Test","on":true,"sound":"CHOSEN","vibrate":true,"fade":false,"snooze":5,"ring":5,"skip":0}],"paused":false,"snoozes":{},"timers":[],"sw":{"acc":0,"startE":0,"startW":0,"laps":[]},"cities":["Asia/Tokyo"],"armedAt":9,"armedIds":[5],"boot":3}"""
+        val s = Codec.decode(old)
+        assertEquals(Alarm(5, true, 1140, 1290, 15, 15, 13, setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY), label = "Test", fadeIn = false), s.alarms.single())
+        assertEquals(Settings(), s.settings)
+    }
+    @Test fun `chosen dates ring on those days only and past ones are dropped`() {
+        val days = setOf(24, 27, 30).map { LocalDate.of(2026, 12, it).toEpochDay() }.toSet()
+        val a = Schedule.arm(Alarm(1, start = 420, dates = days), at(24, 12, 0), zone)
+        assertEquals(2, a.dates.size)
+        assertEquals(at(27, 7, 0), Schedule.next(a, at(24, 12, 0), zone))
+        assertEquals(at(30, 7, 0), Schedule.next(a, at(27, 7, 0), zone))
+        assertNull(Schedule.next(a, at(30, 7, 0), zone))
+        val again = Schedule.arm(a, at(30, 8, 0), zone)
+        assertTrue(again.dates.isEmpty())
+        assertEquals(at(31, 7, 0), Schedule.next(again, at(30, 8, 0), zone))
     }
 }

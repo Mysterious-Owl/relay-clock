@@ -5,7 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import android.provider.Settings
+import android.provider.Settings as SystemSettings
 import dev.relay.clock.MainActivity
 import dev.relay.clock.widget.Widgets
 import java.time.ZoneId
@@ -47,6 +47,11 @@ object Clock {
             s.copy(armedAt = at ?: 0, armedIds = if (at == null) emptyList() else idsAt(s, at, now, zone))
         }
 
+        // Not a wake-up: the notice waits until the phone is awake anyway, so it costs no battery.
+        val lead = s.settings.upcomingMin * 60_000L
+        val notice = fire(ctx, FireReceiver.UPCOMING)
+        if (lead > 0 && s.armedAt - now > lead) am.setExact(AlarmManager.RTC, s.armedAt - lead, notice) else am.cancel(notice)
+
         val timerEnd = s.timers.filter { it.running }.minOfOrNull { it.endElapsed }
         val timerFire = fire(ctx, FireReceiver.TIMER)
         if (timerEnd == null) am.cancel(timerFire)
@@ -54,6 +59,7 @@ object Clock {
 
         Store.set(ctx, s)
         Notify.ongoing(ctx, s)
+        Notify.upcoming(ctx, s, now)
         Widgets.refresh(ctx, s)
     }
 
@@ -75,7 +81,7 @@ object Clock {
 
     /** elapsedRealtime restarts at zero on boot, so running timers are carried over by wall clock. */
     private fun rebase(ctx: Context, s: State, now: Long): State {
-        val boot = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        val boot = SystemSettings.Global.getInt(ctx.contentResolver, SystemSettings.Global.BOOT_COUNT, 0)
         if (boot == s.bootCount) return s
         val e = SystemClock.elapsedRealtime()
         return if (s.bootCount == 0) s.copy(bootCount = boot) else s.copy(
@@ -100,8 +106,19 @@ object Clock {
         )
     }
 
-    fun delete(ctx: Context, id: Long) =
-        update(ctx) { s -> s.copy(alarms = s.alarms.filter { it.id != id }, snoozes = s.snoozes - id) }
+    fun delete(ctx: Context, ids: Set<Long>) =
+        update(ctx) { s -> s.copy(alarms = s.alarms.filter { it.id !in ids }, snoozes = s.snoozes - ids) }
+
+    fun setEnabled(ctx: Context, ids: Set<Long>, on: Boolean) = update(ctx) { s ->
+        val now = System.currentTimeMillis()
+        s.copy(snoozes = s.snoozes - ids, alarms = s.alarms.map {
+            if (it.id !in ids || it.enabled == on) it
+            else if (on) Schedule.arm(it, now, ZoneId.systemDefault()) else it.copy(enabled = false)
+        })
+    }
+
+    fun settings(ctx: Context, change: (Settings) -> Settings) =
+        update(ctx) { it.copy(settings = change(it.settings)) }
 
     fun toggle(ctx: Context, id: Long) = update(ctx) { s ->
         s.copy(snoozes = s.snoozes - id, alarms = s.alarms.map {
@@ -160,7 +177,7 @@ object Clock {
         val e = SystemClock.elapsedRealtime()
         s.copy(stopwatch = s.stopwatch.run {
             if (running) copy(accumulated = elapsed(e), startElapsed = 0, startWall = 0)
-            else copy(startElapsed = e, startWall = System.currentTimeMillis())
+            else System.currentTimeMillis().let { copy(startElapsed = e, startWall = it, began = if (began == 0L) it else began) }
         })
     }
 
@@ -170,9 +187,22 @@ object Clock {
 
     fun resetStopwatch(ctx: Context) = update(ctx) { it.copy(stopwatch = Stopwatch()) }
 
+    /** Moves the finished run into the history and clears the stopwatch. */
+    fun saveRun(ctx: Context, name: String) = update(ctx) { s ->
+        val w = s.stopwatch
+        val now = System.currentTimeMillis()
+        val total = w.elapsed(SystemClock.elapsedRealtime())
+        s.copy(runs = listOf(Run(now, name, if (w.began > 0) w.began else now - total, total, w.laps)) + s.runs, stopwatch = Stopwatch())
+    }
+
+    fun renameRun(ctx: Context, id: Long, name: String) =
+        update(ctx) { s -> s.copy(runs = s.runs.map { if (it.id == id) it.copy(name = name) else it }) }
+
+    fun deleteRuns(ctx: Context, ids: Set<Long>) = update(ctx) { s -> s.copy(runs = s.runs.filter { it.id !in ids }) }
+
     /** After the user changes the date or time, re-derive displayed end times from the steady clock. */
     fun clockChanged(ctx: Context) = update(ctx) { s ->
-        val boot = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
+        val boot = SystemSettings.Global.getInt(ctx.contentResolver, SystemSettings.Global.BOOT_COUNT, 0)
         if (boot != s.bootCount) return@update s
         val shift = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         s.copy(

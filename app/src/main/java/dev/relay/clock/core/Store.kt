@@ -18,9 +18,32 @@ data class CountTimer(
 
 data class Stopwatch(
     val accumulated: Long = 0, val startElapsed: Long = 0, val startWall: Long = 0, val laps: List<Long> = emptyList(),
+    /** When this run was first started, for the history. */
+    val began: Long = 0,
 ) {
     val running get() = startWall != 0L
     fun elapsed(nowElapsed: Long) = accumulated + if (running) (nowElapsed - startElapsed).coerceAtLeast(0) else 0
+}
+
+/** A saved stopwatch run. */
+data class Run(val id: Long, val name: String, val began: Long, val totalMs: Long, val laps: List<Long>)
+
+data class Song(val uri: String, val name: String)
+
+enum class Look { SYSTEM, LIGHT, DARK }
+
+data class Settings(
+    /** Template for new alarms. Its sound and vibration also apply to timers. */
+    val defaults: Alarm = Alarm(id = 0),
+    /** Minutes before a ring to show the upcoming notification; 0 is never, [ALWAYS] is all the time. */
+    val upcomingMin: Int = 60,
+    val look: Look = Look.SYSTEM,
+    val wallpaperColors: Boolean = false,
+    /** Phone tones that random sounds must not use. Listing exclusions keeps newly added tones allowed. */
+    val blockedTones: Set<String> = emptySet(),
+    val songs: List<Song> = emptyList(),
+) {
+    companion object { const val ALWAYS = -1 }
 }
 
 data class State(
@@ -36,20 +59,41 @@ data class State(
     val armedIds: List<Long> = emptyList(),
     val lastSound: String? = null,
     val bootCount: Int = 0,
+    val settings: Settings = Settings(),
+    val runs: List<Run> = emptyList(),
+    /** The ring whose upcoming notification was swiped away. */
+    val upcomingDismissed: Long = 0,
 )
 
 object Codec {
     private fun <T> JSONArray.list(f: (Int) -> T) = List(length(), f)
 
+    private fun JSONArray.longs() = list { getLong(it) }
+    private fun JSONArray.strings() = list { getString(it) }
+
+    private fun alarm(a: Alarm): JSONObject =
+        JSONObject().put("id", a.id).put("series", a.series).put("start", a.start).put("end", a.end)
+            .put("gapMin", a.gapMin).put("gapMax", a.gapMax).put("max", a.maxRings)
+            .put("days", JSONArray(a.days.map { it.value })).put("dates", JSONArray(a.dates.toList())).put("once", a.onceDay).put("label", a.label)
+            .put("on", a.enabled).put("sound", a.sound.name).putOpt("uri", a.soundUri)
+            .put("vibrate", a.vibrate).put("fade", a.fadeIn).put("snooze", a.snoozeMin)
+            .put("ring", a.ringMin).put("skip", a.skipUntil)
+
+    private fun alarm(a: JSONObject): Alarm {
+        val days = a.getJSONArray("days")
+        return Alarm(
+            id = a.getLong("id"), series = a.getBoolean("series"), start = a.getInt("start"), end = a.getInt("end"),
+            gapMin = a.getInt("gapMin"), gapMax = a.getInt("gapMax"), maxRings = a.getInt("max"),
+            days = days.list { DayOfWeek.of(days.getInt(it)) }.toSet(), dates = a.optJSONArray("dates")?.longs().orEmpty().toSet(),
+            onceDay = a.getLong("once"), label = a.getString("label"), enabled = a.getBoolean("on"),
+            sound = SoundMode.valueOf(a.getString("sound")), soundUri = if (a.has("uri")) a.getString("uri") else null,
+            vibrate = a.getBoolean("vibrate"), fadeIn = a.getBoolean("fade"), snoozeMin = a.getInt("snooze"),
+            ringMin = a.getInt("ring"), skipUntil = a.getLong("skip"),
+        )
+    }
+
     fun encode(s: State): String = JSONObject().apply {
-        put("alarms", JSONArray(s.alarms.map { a ->
-            JSONObject().put("id", a.id).put("series", a.series).put("start", a.start).put("end", a.end)
-                .put("gapMin", a.gapMin).put("gapMax", a.gapMax).put("max", a.maxRings)
-                .put("days", JSONArray(a.days.map { it.value })).put("once", a.onceDay).put("label", a.label)
-                .put("on", a.enabled).put("sound", a.sound.name).putOpt("uri", a.soundUri)
-                .put("vibrate", a.vibrate).put("fade", a.fadeIn).put("snooze", a.snoozeMin)
-                .put("ring", a.ringMin).put("skip", a.skipUntil)
-        }))
+        put("alarms", JSONArray(s.alarms.map(::alarm)))
         put("paused", s.paused)
         put("snoozes", JSONObject().apply { s.snoozes.forEach { (k, v) -> put(k.toString(), v) } })
         put("timers", JSONArray(s.timers.map {
@@ -57,28 +101,24 @@ object Codec {
                 .put("endE", it.endElapsed).put("endW", it.endWall)
         }))
         put("sw", JSONObject().put("acc", s.stopwatch.accumulated).put("startE", s.stopwatch.startElapsed)
-            .put("startW", s.stopwatch.startWall).put("laps", JSONArray(s.stopwatch.laps)))
+            .put("startW", s.stopwatch.startWall).put("laps", JSONArray(s.stopwatch.laps)).put("began", s.stopwatch.began))
         put("cities", JSONArray(s.cities))
         put("armedAt", s.armedAt); put("armedIds", JSONArray(s.armedIds))
-        putOpt("lastSound", s.lastSound); put("boot", s.bootCount)
+        putOpt("lastSound", s.lastSound); put("boot", s.bootCount); put("dismissed", s.upcomingDismissed)
+        put("runs", JSONArray(s.runs.map {
+            JSONObject().put("id", it.id).put("name", it.name).put("began", it.began).put("total", it.totalMs).put("laps", JSONArray(it.laps))
+        }))
+        put("settings", s.settings.run {
+            JSONObject().put("defaults", alarm(defaults)).put("upcoming", upcomingMin).put("look", look.name).put("wallpaper", wallpaperColors)
+                .put("blocked", JSONArray(blockedTones.toList()))
+                .put("songs", JSONArray(songs.map { JSONObject().put("uri", it.uri).put("name", it.name) }))
+        })
     }.toString()
 
     fun decode(text: String): State {
         val o = JSONObject(text)
         return State(
-            alarms = o.getJSONArray("alarms").let { arr -> arr.list { i ->
-                val a = arr.getJSONObject(i)
-                val days = a.getJSONArray("days")
-                Alarm(
-                    id = a.getLong("id"), series = a.getBoolean("series"), start = a.getInt("start"), end = a.getInt("end"),
-                    gapMin = a.getInt("gapMin"), gapMax = a.getInt("gapMax"), maxRings = a.getInt("max"),
-                    days = days.list { DayOfWeek.of(days.getInt(it)) }.toSet(), onceDay = a.getLong("once"),
-                    label = a.getString("label"), enabled = a.getBoolean("on"),
-                    sound = SoundMode.valueOf(a.getString("sound")), soundUri = if (a.has("uri")) a.getString("uri") else null,
-                    vibrate = a.getBoolean("vibrate"), fadeIn = a.getBoolean("fade"), snoozeMin = a.getInt("snooze"),
-                    ringMin = a.getInt("ring"), skipUntil = a.getLong("skip"),
-                )
-            } },
+            alarms = o.getJSONArray("alarms").let { arr -> arr.list { alarm(arr.getJSONObject(it)) } },
             paused = o.getBoolean("paused"),
             snoozes = o.getJSONObject("snoozes").let { j -> j.keys().asSequence().associate { it.toLong() to j.getLong(it) } },
             timers = o.getJSONArray("timers").let { arr -> arr.list { i ->
@@ -86,13 +126,26 @@ object Codec {
             } },
             stopwatch = o.getJSONObject("sw").run {
                 val laps = getJSONArray("laps")
-                Stopwatch(getLong("acc"), getLong("startE"), getLong("startW"), laps.list { laps.getLong(it) })
+                Stopwatch(getLong("acc"), getLong("startE"), getLong("startW"), laps.longs(), optLong("began"))
             },
             cities = o.getJSONArray("cities").let { arr -> arr.list { arr.getString(it) } },
             armedAt = o.getLong("armedAt"),
             armedIds = o.getJSONArray("armedIds").let { arr -> arr.list { arr.getLong(it) } },
             lastSound = if (o.has("lastSound")) o.getString("lastSound") else null,
             bootCount = o.getInt("boot"),
+            // Everything below was added in 0.2, so it is missing after an update from 0.1.
+            upcomingDismissed = o.optLong("dismissed"),
+            runs = o.optJSONArray("runs")?.let { arr -> arr.list { i ->
+                arr.getJSONObject(i).run { Run(getLong("id"), getString("name"), getLong("began"), getLong("total"), getJSONArray("laps").longs()) }
+            } }.orEmpty(),
+            settings = o.optJSONObject("settings")?.run {
+                val songs = getJSONArray("songs")
+                Settings(
+                    defaults = alarm(getJSONObject("defaults")), upcomingMin = getInt("upcoming"), look = Look.valueOf(getString("look")),
+                    wallpaperColors = getBoolean("wallpaper"), blockedTones = getJSONArray("blocked").strings().toSet(),
+                    songs = songs.list { i -> songs.getJSONObject(i).run { Song(getString("uri"), getString("name")) } },
+                )
+            } ?: Settings(),
         )
     }
 }

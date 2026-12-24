@@ -84,7 +84,7 @@ class RingService : Service() {
         }, limit)
 
         stopSound()
-        vibrate(alarm?.vibrate ?: true)
+        vibrate((alarm ?: Store.get(this).settings.defaults).vibrate)
         playSound(alarm)
     }
 
@@ -108,6 +108,7 @@ class RingService : Service() {
         val top = if (onCall) 0.1f else 1f
         val fade = alarm?.fadeIn == true && !onCall
         val last = Store.get(this).lastSound
+        val settings = Store.get(this).settings
 
         fun begin(p: MediaPlayer, uri: Uri) {
             if (mine != generation || current.value == null || player != null) return p.release()
@@ -119,7 +120,7 @@ class RingService : Service() {
         }
         // Opening a file can block (missing SD card, dead provider), so do it off the main thread...
         Thread {
-            for (uri in Sounds.candidates(this, alarm, last)) {
+            for (uri in Sounds.candidates(this, alarm ?: settings.defaults, settings, last)) {
                 val p = open(uri) ?: continue
                 main.post { begin(p, uri) }
                 break
