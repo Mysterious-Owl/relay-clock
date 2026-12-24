@@ -1,7 +1,7 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:gravity="center_vertical" android:paddingVertical="5dp">
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-        <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="19sp" android:textColor="@color/ink" android:maxLines="1"/>
-        <TextView android:id="@+id/detail" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/dim" android:maxLines="1" android:ellipsize="end"/>
+<!-- The outer frame gives the gap between rows. Tapping anywhere on the row switches the alarm. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="3dp">
+    <LinearLayout android:id="@+id/card" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="54dp" android:gravity="center_vertical" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="6dp">
+        <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="19sp" android:maxLines="1"/>
+        <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
     </LinearLayout>
-    <ImageView android:id="@+id/toggle" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-</LinearLayout>
+</FrameLayout>

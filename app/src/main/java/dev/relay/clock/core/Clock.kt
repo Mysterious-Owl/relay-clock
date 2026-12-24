@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings as SystemSettings
 import dev.relay.clock.MainActivity
+import dev.relay.clock.ring.RingService
 import dev.relay.clock.widget.Widgets
 import java.time.ZoneId
 
@@ -34,7 +35,8 @@ object Clock {
 
         if (!late) s = s.copy(
             snoozes = s.snoozes.filterValues { it > now },
-            alarms = s.alarms.map { if (it.enabled && Schedule.next(it, now, zone) == null) it.copy(enabled = false) else it },
+            alarms = s.alarms.map { if (it.enabled && Schedule.next(it, now, zone) == null) it.copy(enabled = false) else it }
+                .filterNot { it.id !in s.snoozes && it.id !in RingService.busy && Schedule.isOver(it, now, zone) },
         )
 
         val am = ctx.getSystemService(AlarmManager::class.java)
@@ -99,11 +101,22 @@ object Clock {
         update(ctx) { s -> s.copy(alarms = s.alarms.map { if (it.id == id) f(it) else it }) }
 
     fun save(ctx: Context, a: Alarm) = update(ctx) { s ->
-        val armed = Schedule.arm(a, System.currentTimeMillis(), ZoneId.systemDefault())
+        val armed = Schedule.arm(if (a.days.isEmpty() && a.dates.isEmpty()) a else a.copy(temporary = false), System.currentTimeMillis(), ZoneId.systemDefault())
         s.copy(
             alarms = (s.alarms.filter { it.id != a.id } + armed).sortedWith(compareBy({ it.start }, { it.id })),
             snoozes = s.snoozes - a.id, paused = false,
         )
+    }
+
+    /** Sets the quick alarm and returns it. Tapping twice does not add it twice. */
+    fun setQuick(ctx: Context, q: Quick): Alarm {
+        val now = System.currentTimeMillis()
+        val new = Schedule.quick(q, Store.get(ctx).settings.defaults, now, now, ZoneId.systemDefault())
+        update(ctx) { s ->
+            val rest = s.alarms.filterNot { it.temporary && it.copy(id = new.id, enabled = true, skipUntil = 0) == new }
+            s.copy(alarms = (rest + new).sortedWith(compareBy({ it.start }, { it.id })), paused = false, quick = q)
+        }
+        return new
     }
 
     fun delete(ctx: Context, ids: Set<Long>) =
@@ -146,8 +159,8 @@ object Clock {
 
     // --- Timers ---
 
-    fun startTimer(ctx: Context, ms: Long) = update(ctx) {
-        it.copy(timers = it.timers + run(CountTimer(System.currentTimeMillis(), ms, ms)))
+    fun startTimer(ctx: Context, ms: Long, name: String = "") = update(ctx) {
+        it.copy(timers = it.timers + run(CountTimer(System.currentTimeMillis(), ms, ms, name = name)))
     }
 
     private fun run(t: CountTimer) = t.copy(

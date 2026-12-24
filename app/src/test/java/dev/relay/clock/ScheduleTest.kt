@@ -9,14 +9,15 @@ class ScheduleTest {
     private val zone = ZoneId.of("Asia/Kolkata")
     private fun at(d: Int, h: Int, m: Int, z: ZoneId = zone) =
         LocalDateTime.of(2026, 12, d, h, m).atZone(z).toInstant().toEpochMilli()
-    private val series = Alarm(id = 7, series = true, start = 300, end = 480, maxRings = 12)
+    private val series = Alarm(id = 7, series = true, start = 300, end = 480, byCount = true, maxRings = 12)
 
-    @Test fun `fixed 15 minute series stops at the cap of 12`() {
+    @Test fun `a series set by count stops after 12 rings`() {
         assertEquals((0 until 12).map { it * 15 }, Schedule.offsets(series, 1))
     }
-    @Test fun `without a tight cap the series includes the end time`() {
-        assertEquals(13, Schedule.offsets(series.copy(maxRings = 30), 1).size)
-        assertEquals(180, Schedule.offsets(series.copy(maxRings = 30), 1).last())
+    @Test fun `a series set by end time includes it and ignores the count`() {
+        assertEquals(13, Schedule.offsets(series.copy(byCount = false), 1).size)
+        assertEquals(180, Schedule.offsets(series.copy(byCount = false), 1).last())
+        assertTrue(Schedule.offsets(series.copy(gapMin = 60, gapMax = 60, maxRings = 60), 1).last() < 1440) // never runs into the next day's run
     }
     @Test fun `random gaps stay in range, hold still within a day and differ between days`() {
         val r = series.copy(gapMin = 10, gapMax = 15)
@@ -39,7 +40,7 @@ class ScheduleTest {
         assertEquals(at(24, 5, 45), Schedule.next(Schedule.arm(series, at(24, 5, 31), zone), at(24, 5, 31), zone))
     }
     @Test fun `series across midnight continues on the next day`() {
-        val a = series.copy(start = 1410, end = 60, days = setOf(DayOfWeek.THURSDAY)) // Dec 24 is a Thursday
+        val a = series.copy(start = 1410, end = 60, byCount = false, days = setOf(DayOfWeek.THURSDAY)) // Dec 24 is a Thursday
         assertEquals(at(25, 0, 15), Schedule.next(a, at(25, 0, 1), zone))
         assertEquals(at(31, 23, 30), Schedule.next(a, at(25, 1, 0), zone))
     }
@@ -56,7 +57,7 @@ class ScheduleTest {
     }
     @Test fun `spring clock change never rings twice at once`() {
         val ny = ZoneId.of("America/New_York")
-        val rings = Schedule.ringsOn(series.copy(start = 90, end = 240, maxRings = 30), LocalDate.of(2026, 3, 8), ny)
+        val rings = Schedule.ringsOn(series.copy(start = 90, end = 240, byCount = false), LocalDate.of(2026, 3, 8), ny)
         assertEquals(rings.distinct().sorted(), rings)
     }
     @Test fun `state survives saving and loading`() {
@@ -65,8 +66,9 @@ class ScheduleTest {
             snoozes = mapOf(7L to 99L), timers = listOf(CountTimer(1, 2, 3, 4, 5)),
             stopwatch = Stopwatch(1, 2, 3, listOf(4, 5)), armedAt = 9, armedIds = listOf(7), lastSound = "a", bootCount = 2, paused = true)
         val full = s.copy(
-            alarms = s.alarms.map { it.copy(dates = setOf(20811L, 20815L)) }, runs = listOf(Run(1, "5k", 2, 3, listOf(4L))), upcomingDismissed = 8,
-            settings = Settings(Alarm(0, vibrate = false), Settings.ALWAYS, Look.DARK, true, setOf("t"), listOf(Song("u", "n"))))
+            alarms = s.alarms.map { it.copy(dates = setOf(20811L, 20815L), temporary = true) }, runs = listOf(Run(1, "5k", 2, 3, listOf(4L))), upcomingDismissed = 8,
+            settings = Settings(Alarm(0, vibrate = false), Settings.ALWAYS, Look.DARK, true, setOf("t"), listOf(Song("u", "n")), -5, true), quick = Quick(1, 2, 3), presets = listOf(Preset(1, "Tea", 2)),
+            timers = s.timers.map { it.copy(name = "Tea") })
         assertEquals(full, Codec.decode(Codec.encode(full)))
         assertEquals(s, Codec.decode(Codec.encode(s)))
         assertEquals(State(), Codec.decode(Codec.encode(State())))
@@ -74,8 +76,24 @@ class ScheduleTest {
     @Test fun `alarms saved by version 0_1 still load`() {
         val old = """{"alarms":[{"id":5,"series":true,"start":1140,"end":1290,"gapMin":15,"gapMax":15,"max":13,"days":[5,6],"once":0,"label":"Test","on":true,"sound":"CHOSEN","vibrate":true,"fade":false,"snooze":5,"ring":5,"skip":0}],"paused":false,"snoozes":{},"timers":[],"sw":{"acc":0,"startE":0,"startW":0,"laps":[]},"cities":["Asia/Tokyo"],"armedAt":9,"armedIds":[5],"boot":3}"""
         val s = Codec.decode(old)
-        assertEquals(Alarm(5, true, 1140, 1290, 15, 15, 13, setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY), label = "Test", fadeIn = false), s.alarms.single())
+        assertEquals(Alarm(5, true, 1140, 1290, 15, 15, maxRings = 13, days = setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY), label = "Test", fadeIn = false), s.alarms.single())
         assertEquals(Settings(), s.settings)
+        // With both limits set, the one that used to end the series is kept, so it still rings as often.
+        val counted = Codec.decode(old.replace("\"max\":13", "\"max\":4")).alarms.single()
+        assertTrue(counted.byCount); assertEquals(4, Schedule.offsets(counted, 1).size)
+    }
+    @Test fun `quick alarm uses the next time the start comes round and is over after its last ring`() {
+        val q = Quick(start = 420, gap = 10, rings = 3)
+        val template = Alarm(0, vibrate = false, days = setOf(DayOfWeek.MONDAY))
+        assertEquals(at(24, 7, 0), Schedule.next(Schedule.quick(q, template, 1, at(24, 6, 59), zone), at(24, 6, 59), zone))
+        // Part way through today's times it waits for tomorrow instead of joining in.
+        val a = Schedule.quick(q, template, 1, at(24, 7, 5), zone)
+        assertEquals(listOf(at(25, 7, 0), at(25, 7, 10), at(25, 7, 20)), Schedule.runContaining(a, at(25, 7, 0), zone))
+        assertFalse(a.vibrate)
+        assertFalse(Schedule.isOver(a, at(25, 7, 19), zone)); assertTrue(Schedule.isOver(a, at(25, 7, 20), zone))
+        assertTrue(Schedule.isOver(Schedule.stopRest(a, at(25, 7, 0), zone), at(25, 7, 1), zone))
+        assertFalse(Schedule.isOver(a.copy(temporary = false), at(26, 7, 0), zone))
+        assertFalse(Schedule.quick(q.copy(rings = 1), template, 1, at(24, 7, 5), zone).series)
     }
     @Test fun `chosen dates ring on those days only and past ones are dropped`() {
         val days = setOf(24, 27, 30).map { LocalDate.of(2026, 12, it).toEpochDay() }.toSet()

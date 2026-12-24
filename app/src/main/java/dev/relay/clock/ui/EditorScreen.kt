@@ -6,7 +6,8 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import android.text.format.DateFormat
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -39,7 +40,7 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val exists = appState().alarms.any { it.id == initial.id }
     var a by remember { mutableStateOf(initial) }
-    var editingEnd by remember { mutableStateOf(false) }
+    var picking by remember { mutableIntStateOf(0) } // 1 = start, 2 = end
     var pickDates by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     val zone = ZoneId.systemDefault()
@@ -66,22 +67,28 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
             Choice(listOf("One alarm", "Series"), if (a.series) 1 else 0) {
                 a = a.copy(series = it == 1)
                 if (it == 1 && a.start == 420 && a.end == 480) a = a.copy(start = 300) // untouched defaults: suggest 5 to 8
-                editingEnd = false
             }
             Card {
-                if (a.series) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TimeBlock("From", Format.minutes(ctx, a.start), !editingEnd, Modifier.weight(1f)) { editingEnd = false }
-                    TimeBlock("Until", Format.minutes(ctx, a.end), editingEnd, Modifier.weight(1f)) { editingEnd = true }
-                }
-                key(editingEnd, a.series) {
-                    TimeWheel(if (editingEnd) a.end else a.start) { a = if (editingEnd) a.copy(end = it) else a.copy(start = it) }
+                if (!a.series) Text(
+                    Format.minutes(ctx, a.start), fontSize = 60.sp, lineHeight = 72.sp, style = Digits,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Change time") { picking = 1 }.padding(horizontal = 16.dp),
+                ) else {
+                    EndChoice(a) { a = it }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TimeBlock("From", Format.minutes(ctx, a.start), Modifier.weight(1f)) { picking = 1 }
+                        if (a.byCount) CountBlock(a, Modifier.weight(1f)) { a = it }
+                        else TimeBlock("Until", Format.minutes(ctx, a.end), Modifier.weight(1f)) { picking = 2 }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
                 if (a.series) {
                     val run = next?.let { Schedule.runContaining(armed, it, zone) }.orEmpty()
                     Spacer(Modifier.height(8.dp))
                     RingStrip(a, run.map { ((it - run.first()) / 60_000).toInt() }, 0, true)
                     Text(
-                        Format.count(run.size, "ring") + ": " + run.joinToString("  ") { Format.time(ctx, it).replace(' ', '\u00A0') },
+                        Format.count(run.size, "ring") + ": " + (if (run.size > 24) run.take(12) else run).joinToString("  ") { Format.time(ctx, it).replace(' ', '\u00A0') } +
+                            if (run.size > 24) "  …  " + Format.time(ctx, run.last()) else "",
                         Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.onSurfaceVariant,
                     )
                 }
@@ -108,6 +115,7 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
                     }
                 }
             }
+            if (a.dates.isEmpty() && a.days.isEmpty()) Card { Toggle("Delete after it rings", a.temporary) { a = a.copy(temporary = it) } }
             OutlinedTextField(
                 a.label, { a = a.copy(label = it.take(60)) }, Modifier.fillMaxWidth(), label = { Text("Label") },
                 singleLine = true, shape = RoundedCornerShape(20.dp),
@@ -118,6 +126,10 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
                 Text("Delete alarm", color = c.error)
             }
         }
+    }
+    if (picking > 0) TimeDialog(if (picking == 1) a.start else a.end, { picking = 0 }) {
+        a = if (picking == 1) a.copy(start = it) else a.copy(end = it)
+        picking = 0
     }
     if (pickDates) DatesDialog(a.dates, { pickDates = false }) {
         a = a.copy(dates = it, days = if (it.isEmpty()) a.days else emptySet())
@@ -133,18 +145,36 @@ fun GapOptions(a: Alarm, set: (Alarm) -> Unit) {
     }
     Spacer(Modifier.height(8.dp))
     if (random) {
-        Stepper("Shortest gap", a.gapMin, 1..59, "${a.gapMin} min") { set(a.copy(gapMin = it, gapMax = maxOf(a.gapMax, it + 1))) }
-        Stepper("Longest gap", a.gapMax, a.gapMin + 1..60, "${a.gapMax} min") { set(a.copy(gapMax = it)) }
-    } else Stepper("Ring every", a.gapMin, 1..60, "${a.gapMin} min") { set(a.copy(gapMin = it, gapMax = it)) }
-    Stepper("Most rings", a.maxRings, 2..30, "${a.maxRings}") { set(a.copy(maxRings = it)) }
+        // Each one pushes the other, so the longest always stays above the shortest.
+        NumberRow("Shortest gap", a.gapMin, 1..59, { "$it min" }) { set(a.copy(gapMin = it, gapMax = maxOf(a.gapMax, it + 1))) }
+        NumberRow("Longest gap", a.gapMax, 2..60, { "$it min" }) { set(a.copy(gapMax = it, gapMin = minOf(a.gapMin, it - 1))) }
+    } else NumberRow("Ring every", a.gapMin, 1..60, { "$it min" }) { set(a.copy(gapMin = it, gapMax = it)) }
+}
+
+/** A series ends one way or the other, never both. */
+@Composable
+fun EndChoice(a: Alarm, set: (Alarm) -> Unit) =
+    Choice(listOf("Until a time", "Number of rings"), if (a.byCount) 1 else 0) { set(a.copy(byCount = it == 1)) }
+
+@Composable
+fun CountRow(a: Alarm, set: (Alarm) -> Unit) = NumberRow("Rings", a.maxRings, 2..60) { set(a.copy(maxRings = it)) }
+
+@Composable
+private fun CountBlock(a: Alarm, modifier: Modifier, set: (Alarm) -> Unit) = Surface(
+    modifier.height(BlockHeight), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+    Row(Modifier.padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Rings", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NumberWheel("Rings", a.maxRings, 2..60, Modifier.width(72.dp)) { set(a.copy(maxRings = it)) }
+    }
 }
 
 @Composable
 fun RingOptions(a: Alarm, set: (Alarm) -> Unit) {
     Toggle("Vibrate", a.vibrate) { set(a.copy(vibrate = it)) }
     Toggle("Get louder slowly", a.fadeIn) { set(a.copy(fadeIn = it)) }
-    Stepper("Snooze", a.snoozeMin, 0..30, if (a.snoozeMin == 0) "Off" else "${a.snoozeMin} min") { set(a.copy(snoozeMin = it)) }
-    Stepper("Stop ringing after", a.ringMin, 1..20, "${a.ringMin} min") { set(a.copy(ringMin = it)) }
+    NumberRow("Snooze", a.snoozeMin, 0..30, { if (it == 0) "Off" else "$it min" }) { set(a.copy(snoozeMin = it)) }
+    NumberRow("Stop ringing after", a.ringMin, 1..20, { "$it min" }) { set(a.copy(ringMin = it)) }
 }
 
 @Composable
@@ -187,15 +217,26 @@ fun SoundOptions(a: Alarm, set: (Alarm) -> Unit) {
     }
 }
 
+private val BlockHeight = 116.dp
+
 @Composable
-private fun TimeBlock(title: String, time: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) = Surface(
-    onClick, modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    border = if (active) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+private fun TimeBlock(title: String, time: String, modifier: Modifier, onClick: () -> Unit) = Surface(
+    onClick, modifier.height(BlockHeight), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(time, fontSize = 24.sp, lineHeight = 32.sp, maxLines = 1, style = Digits, color = MaterialTheme.colorScheme.onSurface)
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialog(minutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val state = rememberTimePickerState(minutes / 60, minutes % 60, DateFormat.is24HourFormat(LocalContext.current))
+    AlertDialog(
+        onDismiss, confirmButton = { TextButton({ onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } }, text = { TimePicker(state) },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -7,13 +7,16 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import dev.relay.clock.MainActivity
 import dev.relay.clock.R
 import dev.relay.clock.ring.Ring
 import dev.relay.clock.ring.RingActivity
 import dev.relay.clock.ring.RingService
+import java.time.Duration
 import java.time.ZoneId
 
 object Notify {
@@ -91,26 +94,56 @@ object Notify {
             .apply { if (a.series && left > 1 && !snoozed) addAction(0, "Skip all $left", action(ctx, "skipAll")) }.build())
     }
 
-    /** Android draws the ticking digits itself, so these cost nothing while they are showing. */
+    /** Timers stay until cancelled and the stopwatch until reset. Android draws the ticking digits, so they cost nothing. */
     fun ongoing(ctx: Context, s: State) {
         val nm = manager(ctx)
-        val running = s.timers.filter { it.running }
-        nm.activeNotifications.filter { it.tag == "timer" && running.none { t -> t.id.toInt() == it.id } }.forEach { nm.cancel("timer", it.id) }
-        running.forEach { t ->
-            nm.notify("timer", t.id.toInt(), builder(ctx, "running").setContentTitle("Timer · ${Format.duration(t.totalMs)}")
-                .setWhen(t.endWall).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
-                .setOngoing(true).setSilent(true).setRequestPromotedOngoing(true).setContentIntent(openApp(ctx, 3))
-                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                .addAction(0, "Pause", action(ctx, "timerToggle", t.id))
-                .addAction(0, "+1 min", action(ctx, "timerAdd", t.id))
-                .addAction(0, "Cancel", action(ctx, "timerRemove", t.id)).build())
+        nm.activeNotifications.filter { it.tag == "timer" && s.timers.none { t -> t.id.toInt() == it.id } }.forEach { nm.cancel("timer", it.id) }
+        s.timers.forEach { t ->
+            val left = if (t.running) t.endWall - System.currentTimeMillis() else t.remainMs
+            val text = "${Format.duration(t.totalMs)}, " + if (t.running) "ends at ${Format.time(ctx, t.endWall)}" else "paused"
+            nm.notify("timer", t.id.toInt(), ticking(ctx, 3, t.name.ifBlank { "Timer" }, text, left, down = true, t.running) {
+                addAction(0, if (t.running) "Pause" else "Resume", action(ctx, "timerToggle", t.id))
+                addAction(0, "+1 min", action(ctx, "timerAdd", t.id))
+                addAction(0, "Cancel", action(ctx, "timerRemove", t.id))
+            })
         }
         val sw = s.stopwatch
-        if (!sw.running) nm.cancel(STOPWATCH_ID)
-        else nm.notify(STOPWATCH_ID, builder(ctx, "running").setContentTitle("Stopwatch")
-            .setContentText(if (sw.laps.isEmpty()) null else "Lap ${sw.laps.size + 1}")
-            .setWhen(System.currentTimeMillis() - sw.elapsed(SystemClock.elapsedRealtime())).setUsesChronometer(true).setShowWhen(true)
-            .setOngoing(true).setSilent(true).setRequestPromotedOngoing(true).setContentIntent(openApp(ctx, 2))
-            .addAction(0, "Pause", action(ctx, "swToggle")).addAction(0, "Lap", action(ctx, "swLap")).build())
+        val shown = sw.elapsed(SystemClock.elapsedRealtime())
+        if (!sw.running && shown == 0L) return nm.cancel(STOPWATCH_ID)
+        val lap = if (sw.laps.isEmpty()) "" else "Lap ${sw.laps.size + 1}, "
+        val text = lap + if (sw.running) "started at ${Format.time(ctx, if (sw.began > 0) sw.began else System.currentTimeMillis() - shown)}" else "paused"
+        nm.notify(STOPWATCH_ID, ticking(ctx, 2, "Stopwatch", text.replaceFirstChar(Char::uppercase), shown, down = false, sw.running) {
+            addAction(0, if (sw.running) "Pause" else "Resume", action(ctx, "swToggle"))
+            if (sw.running) addAction(0, "Lap", action(ctx, "swLap")) else addAction(0, "Reset", action(ctx, "swReset"))
+        })
+    }
+
+    /** [ms] is the time left when counting [down], or the time passed. */
+    private fun ticking(
+        ctx: Context, tab: Int, title: String, text: String, ms: Long, down: Boolean, running: Boolean, actions: NotificationCompat.Builder.() -> Unit,
+    ): Notification {
+        val base = SystemClock.elapsedRealtime() + if (down) ms else -ms // when the time shown is zero
+        val b = builder(ctx, "running").setContentTitle(title).setContentText(text).setShowWhen(false)
+            .setOngoing(true).setSilent(true).setRequestPromotedOngoing(true).setContentIntent(openApp(ctx, tab))
+            .setCategory(if (down) NotificationCompat.CATEGORY_PROGRESS else NotificationCompat.CATEGORY_STOPWATCH).apply(actions)
+        if (Build.VERSION.SDK_INT >= 37) { // This style shows the label in place of the text.
+            val format = Notification.Metric.TimeDifference.FORMAT_CHRONOMETER
+            val still = Duration.ofMillis(ms.coerceAtLeast(0))
+            val time = when {
+                down && running -> Notification.Metric.TimeDifference.forTimer(base, format)
+                down -> Notification.Metric.TimeDifference.forPausedTimer(still, format)
+                running -> Notification.Metric.TimeDifference.forStopwatch(base, format)
+                else -> Notification.Metric.TimeDifference.forPausedStopwatch(still, format)
+            }
+            return Notification.Builder.recoverBuilder(ctx, b.build())
+                .setStyle(Notification.MetricStyle().addMetric(Notification.Metric(time, text)).setCriticalMetric(0)).build()
+        }
+        val view = RemoteViews(ctx.packageName, R.layout.notif_ticking).apply {
+            setTextViewText(R.id.title, title)
+            setTextViewText(R.id.text, text)
+            setChronometerCountDown(R.id.chrono, down)
+            setChronometer(R.id.chrono, base, null, running)
+        }
+        return b.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomContentView(view).setCustomBigContentView(view).build()
     }
 }

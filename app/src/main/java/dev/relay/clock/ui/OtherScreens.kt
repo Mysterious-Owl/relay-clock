@@ -14,6 +14,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextAlign
+import java.time.format.DateTimeFormatter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,10 +62,7 @@ fun WorldScreen() {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 104.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Column(Modifier.padding(horizontal = 8.dp).padding(bottom = 16.dp).alpha(if (selected.isEmpty()) 1f else 0f)) {
-                    Text(Format.time(ctx, here), fontSize = 56.sp, lineHeight = 64.sp, style = Digits)
-                    Text(cityName(here.zone.id), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                LocalClock(Modifier.fillMaxWidth().alpha(if (selected.isEmpty()) 1f else 0f))
             }
             if (s.cities.isEmpty()) item { Text("Add cities to see their time here.", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(s.cities, key = { it }) { id ->
@@ -80,7 +85,7 @@ fun WorldScreen() {
                 }
             }
         }
-        if (selected.isEmpty()) FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        if (selected.isEmpty()) FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomCenter).padding(20.dp).size(64.dp), shape = CircleShape,
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Default.Add, "Add cities") }
         else SelectionBar(selected.size, s.cities.size, { selected = s.cities.toSet() }, { selected = emptySet() }, {
             Clock.update(ctx) { it.copy(cities = it.cities - selected) }
@@ -90,6 +95,16 @@ fun WorldScreen() {
     if (adding) CityDialog(s.cities.toSet(), { adding = false }) { id ->
         Clock.update(ctx) { it.copy(cities = if (id in it.cities) it.cities - id else it.cities + id) }
     }
+}
+
+/** Apart from the list, so only this redraws each second. */
+@Composable
+private fun LocalClock(modifier: Modifier) = Column(modifier.padding(top = 8.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val ctx = LocalContext.current
+    val now = Instant.ofEpochMilli(wallClock(1000)).atZone(ZoneId.systemDefault())
+    ClockFace(now.toLocalTime(), 230.dp)
+    Text(Format.time(ctx, now), Modifier.padding(top = 20.dp), fontSize = 34.sp, lineHeight = 40.sp, style = Digits)
+    Text("${cityName(now.zone.id)}, ${now.format(DateTimeFormatter.ofPattern("EEE d MMM"))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Tick as many cities as you like; each tick applies at once. */
@@ -139,35 +154,46 @@ fun StopwatchScreen(onHistory: () -> Unit) {
             Icon(Icons.Outlined.History, null, Modifier.size(18.dp))
             Text(if (state.runs.isEmpty()) "History" else "History, ${state.runs.size}", Modifier.padding(start = 8.dp))
         }
-        Text(Format.stopwatch(total), Modifier.padding(top = 40.dp), fontSize = 64.sp, lineHeight = 72.sp, maxLines = 1, style = Digits)
-        Text(if (sw.laps.isEmpty()) " " else "Lap ${sw.laps.size + 1}: ${Format.stopwatch(total - sw.laps.last())}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 24.dp)) {
-            val laps = sw.laps.mapIndexed { i, end -> end - (sw.laps.getOrNull(i - 1) ?: 0) }
-            itemsIndexed(laps.reversed()) { i, lap ->
-                val n = laps.size - i
-                val color = when {
-                    laps.size < 3 -> MaterialTheme.colorScheme.onSurface
-                    lap == laps.min() -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurface
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Text("Lap $n" + if (laps.size >= 3 && lap == laps.min()) ", fastest" else if (laps.size >= 3 && lap == laps.max()) ", slowest" else "", Modifier.weight(1f), color = color)
-                    Text(Format.stopwatch(lap), color = color, style = Digits.copy(fontSize = 17.sp))
-                    Text(Format.stopwatch(sw.laps[n - 1]), Modifier.padding(start = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = Digits.copy(fontSize = 17.sp))
-                }
-            }
+        StopwatchFace(total, 280.dp, Modifier.padding(top = 12.dp)) {
+            Text(Format.stopwatch(total), fontSize = if (total < 3_600_000) 50.sp else 42.sp, lineHeight = 58.sp, maxLines = 1, style = Digits)
+            Text(if (sw.laps.isEmpty()) " " else Format.stopwatch(total - sw.laps.last()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = Digits.copy(fontSize = 17.sp))
         }
+        Laps(sw.laps, Modifier.weight(1f).padding(top = 20.dp, bottom = 8.dp))
         if (!sw.running && total > 0) TextButton({ naming = true }) { Text("Save to history", fontSize = 16.sp) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilledTonalButton({ if (sw.running) Clock.lap(ctx) else Clock.resetStopwatch(ctx) }, Modifier.weight(1f).height(60.dp), enabled = sw.running || total > 0) {
-                Text(if (sw.running) "Lap" else "Reset", fontSize = 17.sp)
+        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton({ Clock.resetStopwatch(ctx) }, Modifier.size(56.dp), enabled = !sw.running && total > 0) { Icon(Icons.Default.Refresh, "Reset") }
+            FilledIconButton({ Clock.toggleStopwatch(ctx) }, Modifier.size(76.dp)) {
+                Icon(if (sw.running) Icons.Default.Pause else Icons.Default.PlayArrow, if (sw.running) "Pause" else if (total > 0) "Resume" else "Start", Modifier.size(36.dp))
             }
-            Button({ Clock.toggleStopwatch(ctx) }, Modifier.weight(1f).height(60.dp)) {
-                Text(if (sw.running) "Stop" else if (total > 0) "Resume" else "Start", fontSize = 17.sp)
-            }
+            FilledTonalIconButton({ Clock.lap(ctx) }, Modifier.size(56.dp), enabled = sw.running) { Icon(Icons.Outlined.Flag, "Lap") }
         }
     }
     if (naming) NameDialog("Save run", "Run ${state.runs.size + 1}", { naming = false }) { Clock.saveRun(ctx, it); naming = false }
+}
+
+/** Newest lap first. With three or more, the fastest and slowest stand out. */
+@Composable
+private fun Laps(ends: List<Long>, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    val c = MaterialTheme.colorScheme
+    val laps = remember(ends) { ends.mapIndexed { i, end -> end - (ends.getOrNull(i - 1) ?: 0) } }
+    if (laps.isEmpty()) return@Column
+    Row(Modifier.padding(bottom = 4.dp)) {
+        Text("Lap", Modifier.weight(1f), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+        Text("Lap time", Modifier.weight(1f), color = c.onSurfaceVariant, textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge)
+        Text("Total", Modifier.weight(1f), color = c.onSurfaceVariant, textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge)
+    }
+    LazyColumn {
+        itemsIndexed(laps.reversed()) { i, lap ->
+            val n = laps.size - i
+            val mark = if (laps.size < 3) "" else if (lap == laps.min()) "fastest" else if (lap == laps.max()) "slowest" else ""
+            val color = when (mark) { "fastest" -> c.primary; "slowest" -> c.error; else -> c.onSurface }
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (mark.isEmpty()) "$n" else "$n $mark", Modifier.weight(1f), color = color)
+                Text(Format.stopwatch(lap), Modifier.weight(1f), color = color, textAlign = TextAlign.End, style = Digits.copy(fontSize = 17.sp))
+                Text(Format.stopwatch(ends[n - 1]), Modifier.weight(1f), color = c.onSurfaceVariant, textAlign = TextAlign.End, style = Digits.copy(fontSize = 17.sp))
+            }
+        }
+    }
 }
 
 /** Saved runs. Tap one to see its laps, long press to select. */
@@ -224,56 +250,71 @@ fun HistoryScreen(onBack: () -> Unit) {
 fun TimerScreen() {
     val ctx = LocalContext.current
     val s = appState()
-    var digits by remember { mutableStateOf("") } // typed right to left as hhmmss
-    val seconds = digits.padStart(6, '0').chunked(2).map { it.toInt() }.let { (h, m, sec) -> h * 3600L + m * 60 + sec }
+    var seconds by rememberSaveable { mutableIntStateOf(300) }
+    var naming by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(emptySet<Long>()) }
+    val selected = picked.intersect(s.presets.map { it.id }.toSet())
     val now = ticking(200, s.timers.any { it.running }) { SystemClock.elapsedRealtime() }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        items(s.timers, key = { it.id }) { t ->
-            val left = if (t.running) (t.endElapsed - now).coerceIn(0, t.totalMs) else t.remainMs
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(Format.countdown(left), Modifier.weight(1f), fontSize = 44.sp, lineHeight = 50.sp, style = Digits)
-                        Text(Format.duration(t.totalMs), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    LinearProgressIndicator({ left.toFloat() / t.totalMs }, Modifier.fillMaxWidth().padding(vertical = 12.dp), drawStopIndicator = {})
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ Clock.toggleTimer(ctx, t.id) }, Modifier.weight(1f)) { Text(if (t.running) "Pause" else "Resume", maxLines = 1) }
-                        FilledTonalButton({ Clock.extendTimer(ctx, t.id) }, Modifier.weight(1f)) { Text("+1 min", maxLines = 1) }
-                        FilledTonalButton({ Clock.removeTimer(ctx, t.id) }, Modifier.weight(1f)) { Text("Cancel", maxLines = 1) }
-                    }
-                }
-            }
-        }
-        item {
-            val shown = digits.padStart(6, '0')
-            Text(
-                "${shown.take(2)}h ${shown.substring(2, 4)}m ${shown.takeLast(2)}s", Modifier.padding(top = 24.dp, bottom = 8.dp), fontSize = 44.sp, lineHeight = 52.sp, style = Digits,
-                color = if (seconds > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-            )
-        }
-        item {
-            Column(Modifier.widthIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("123", "456", "789", "x0<").forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { k ->
-                            Surface({
-                                digits = when (k) { 'x' -> ""; '<' -> digits.dropLast(1); else -> (digits + k).trimStart('0').take(6) }
-                            }, Modifier.weight(1f).height(60.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(when (k) { 'x' -> "Clear"; '<' -> "Delete"; else -> "$k" }, fontSize = if (k.isDigit()) 26.sp else 15.sp)
-                                }
-                            }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            items(s.timers, key = { it.id }) { t ->
+                val left = if (t.running) (t.endElapsed - now).coerceIn(0, t.totalMs) else t.remainMs
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(Format.countdown(left), Modifier.weight(1f), fontSize = 44.sp, lineHeight = 50.sp, style = Digits)
+                            Text(listOf(t.name, Format.duration(t.totalMs)).filter(String::isNotBlank).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        LinearProgressIndicator({ left.toFloat() / t.totalMs }, Modifier.fillMaxWidth().padding(vertical = 12.dp), drawStopIndicator = {})
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button({ Clock.toggleTimer(ctx, t.id) }, Modifier.weight(1f)) { Text(if (t.running) "Pause" else "Resume", maxLines = 1) }
+                            FilledTonalButton({ Clock.extendTimer(ctx, t.id) }, Modifier.weight(1f)) { Text("+1 min", maxLines = 1) }
+                            FilledTonalButton({ Clock.removeTimer(ctx, t.id) }, Modifier.weight(1f)) { Text("Cancel", maxLines = 1) }
                         }
                     }
                 }
-                Button({ Clock.startTimer(ctx, seconds * 1000); digits = "" }, Modifier.fillMaxWidth().height(60.dp), enabled = seconds > 0) { Text("Start", fontSize = 17.sp) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1, 5, 10, 25).forEach { m ->
-                        FilledTonalButton({ Clock.startTimer(ctx, m * 60_000L) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Text("$m min", maxLines = 1) }
+            }
+            item {
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val two = { n: Int -> "%02d".format(n) }
+                    NumberWheel("Hours", seconds / 3600, 0..23, large = true, shown = two) { seconds = it * 3600 + seconds % 3600 }
+                    Text(":", fontSize = 40.sp, style = Digits)
+                    NumberWheel("Minutes", seconds / 60 % 60, 0..59, large = true, shown = two) { seconds = seconds / 3600 * 3600 + it * 60 + seconds % 60 }
+                    Text(":", fontSize = 40.sp, style = Digits)
+                    NumberWheel("Seconds", seconds % 60, 0..59, large = true, shown = two) { seconds = seconds / 60 * 60 + it }
+                }
+            }
+            item { Text("hours, minutes, seconds", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+            item {
+                FilledIconButton({ Clock.startTimer(ctx, seconds * 1000L) }, Modifier.padding(vertical = 8.dp).size(76.dp), enabled = seconds > 0) {
+                    Icon(Icons.Default.PlayArrow, "Start", Modifier.size(36.dp))
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Saved timers", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton({ naming = true }, enabled = seconds > 0) { Text("Save ${Format.duration(seconds * 1000L)}") }
+                }
+            }
+            if (s.presets.isEmpty()) item { Text("Set a time above, then save it here.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(s.presets, key = { -it.id }) { t -> // negative, so it never matches a running timer's key
+                val toggle = { picked = if (t.id in picked) picked - t.id else picked + t.id }
+                SelectableCard(t.id in selected, { if (selected.isEmpty()) Clock.startTimer(ctx, t.ms, t.name) else toggle() }, toggle, Modifier.animateItem()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(Format.countdown(t.ms), Modifier.padding(end = 12.dp), style = Digits.copy(fontSize = 20.sp))
+                        Icon(Icons.Default.PlayArrow, "Start", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
         }
+        if (selected.isNotEmpty()) SelectionBar(selected.size, s.presets.size, { picked = s.presets.map { it.id }.toSet() }, { picked = emptySet() }, {
+            Clock.update(ctx) { st -> st.copy(presets = st.presets.filter { it.id !in selected }) }
+            picked = emptySet()
+        })
+    }
+    if (naming) NameDialog("Save timer", "Timer ${s.presets.size + 1}", { naming = false }) { name ->
+        Clock.update(ctx) { it.copy(presets = it.presets + Preset(System.currentTimeMillis(), name, seconds * 1000L)) }
+        naming = false
     }
 }

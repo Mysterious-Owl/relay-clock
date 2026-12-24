@@ -4,7 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.widget.Toast
 import dev.relay.clock.ring.RingService
+import java.time.ZoneId
 
 /** Woken by AlarmManager when something is due. */
 class FireReceiver : BroadcastReceiver() {
@@ -49,6 +51,10 @@ class ActionReceiver : BroadcastReceiver() {
             "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else Clock.skipNext(ctx, it) } }
             "skipAll" -> Store.get(ctx).let { s -> s.armedIds.forEach { Clock.stopRest(ctx, it, s.armedAt) } }
             "upcomingDismissed" -> Clock.update(ctx) { it.copy(upcomingDismissed = id) }
+            "quickStart" -> quick(ctx) { it.copy(start = Math.floorMod(it.start + id.toInt(), 1440)) }
+            "quickGap" -> quick(ctx) { it.copy(gap = (it.gap + id.toInt()).coerceIn(1, 60)) }
+            "quickRings" -> quick(ctx) { it.copy(rings = (it.rings + id.toInt()).coerceIn(1, 30)) }
+            "quickSet" -> quickSet(ctx, Store.get(ctx).quick)
             "timerStart" -> Clock.startTimer(ctx, id)
             "timerToggle" -> Clock.toggleTimer(ctx, id)
             "timerAdd" -> Clock.extendTimer(ctx, id)
@@ -56,6 +62,18 @@ class ActionReceiver : BroadcastReceiver() {
             "swToggle" -> Clock.toggleStopwatch(ctx)
             "swLap" -> if (Store.get(ctx).stopwatch.running) Clock.lap(ctx)
             "swReset" -> Clock.resetStopwatch(ctx)
+        }
+    }
+
+    private fun quick(ctx: Context, f: (Quick) -> Quick) = Clock.update(ctx) { it.copy(quick = f(it.quick)) }
+
+    companion object {
+        /** Sets it and says when it will ring, since the widget has no other room for that. */
+        fun quickSet(ctx: Context, q: Quick) {
+            val a = Clock.setQuick(ctx, q)
+            val first = Schedule.next(a, System.currentTimeMillis(), ZoneId.systemDefault()) ?: return
+            val text = "${Format.count(q.rings, "alarm")} set: ${Format.times(ctx, a)}, ${Format.dayOf(first)}"
+            Toast.makeText(ctx.applicationContext, text, Toast.LENGTH_LONG).show()
         }
     }
 }

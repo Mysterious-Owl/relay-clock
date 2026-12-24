@@ -30,13 +30,19 @@ import dev.relay.clock.core.Format
 import dev.relay.clock.core.*
 import dev.relay.clock.ring.Sounds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(onLibrary: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(onLibrary: () -> Unit, onClockStyle: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val s = appState().settings
-    val setDefaults = { a: Alarm -> Clock.settings(ctx) { it.copy(defaults = a) } }
+    // Sliding a number changes it many times a second, so save once it settles, or on leaving.
+    var defaults by remember { mutableStateOf(s.defaults) }
+    val setDefaults = { a: Alarm -> defaults = a }
+    fun save() { if (Store.get(ctx).settings.defaults != defaults) Clock.settings(ctx) { it.copy(defaults = defaults) } }
+    LaunchedEffect(defaults) { delay(400); save() }
+    DisposableEffect(Unit) { onDispose { save() } }
     Page("Settings", onBack) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { SetupCard() }
@@ -48,16 +54,22 @@ fun SettingsScreen(onLibrary: () -> Unit, onBack: () -> Unit) {
                     }
                 }
             }
+            item { Card("Clock widget") { LinkRow("Background", "Your own colour or picture", onClick = onClockStyle) } }
             item { Card("Sound library") { LinkRow("Choose tones and songs", "Used by random sounds. ${Format.count(s.songs.size, "song")} added, ${Format.count(s.blockedTones.size, "tone")} turned off.", onClick = onLibrary) } }
             item {
                 Text("New alarms start with", Modifier.padding(start = 20.dp, top = 12.dp), style = MaterialTheme.typography.titleMedium)
                 Text("Alarms you already have don't change. Timers use this sound and vibration too.", Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
-            item { Card("Sound") { SoundOptions(s.defaults, setDefaults) } }
-            item { Card("Ringing") { RingOptions(s.defaults, setDefaults) } }
-            item { Card("Series") { GapOptions(s.defaults, setDefaults) } }
+            item { Card("Sound") { SoundOptions(defaults, setDefaults) } }
+            item { Card("Ringing") { RingOptions(defaults, setDefaults) } }
+            item { Card("Series") {
+                    EndChoice(defaults, setDefaults)
+                    if (defaults.byCount) CountRow(defaults, setDefaults)
+                    Spacer(Modifier.height(12.dp))
+                    GapOptions(defaults, setDefaults)
+                } }
             item {
-                Card("Look") {
+                Card("App look") {
                     Options(listOf(Look.SYSTEM to "Same as phone", Look.LIGHT to "Light", Look.DARK to "Dark"), s.look) { v -> Clock.settings(ctx) { it.copy(look = v) } }
                     Toggle("Use wallpaper colours", s.wallpaperColors) { v -> Clock.settings(ctx) { it.copy(wallpaperColors = v) } }
                 }

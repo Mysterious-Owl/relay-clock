@@ -32,6 +32,11 @@
         </activity-alias>
         <activity android:name=".ring.RingActivity" android:exported="false" android:theme="@style/Ring" android:launchMode="singleInstance"
             android:excludeFromRecents="true" android:taskAffinity="" android:showWhenLocked="true" android:turnScreenOn="true"/>
+        <!-- Opened by the launcher when a time widget's settings are chosen, so it has to be exported. -->
+        <activity android:name=".widget.ClockStyleActivity" android:exported="true" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <activity android:name=".widget.QuickActivity" android:exported="false" android:theme="@style/Clear" android:excludeFromRecents="true" android:taskAffinity=""/>
         <service android:name=".ring.RingService" android:exported="false" android:foregroundServiceType="systemExempted"/>
         <receiver android:name=".core.FireReceiver" android:exported="false"/>
         <receiver android:name=".core.ActionReceiver" android:exported="false"/>
@@ -51,6 +56,10 @@
         <receiver android:name=".widget.AlarmsWidget" android:exported="false" android:label="@string/w_alarms">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_alarms"/>
+        </receiver>
+        <receiver android:name=".widget.QuickWidget" android:exported="false" android:label="@string/w_quick">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_quick"/>
         </receiver>
         <receiver android:name=".widget.TimerWidget" android:exported="false" android:label="@string/w_timer">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>

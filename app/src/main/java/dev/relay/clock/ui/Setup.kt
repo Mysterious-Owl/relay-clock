@@ -90,7 +90,7 @@ fun AddWidgetCard() {
     if (!manager.isRequestPinAppWidgetSupported) return
     Card("Add a widget to the home screen") {
         listOf(
-            R.string.w_alarms to AlarmsWidget::class.java, R.string.w_clock to ClockWidget::class.java, R.string.w_timer to TimerWidget::class.java,
+            R.string.w_quick to QuickWidget::class.java, R.string.w_alarms to AlarmsWidget::class.java, R.string.w_clock to ClockWidget::class.java, R.string.w_timer to TimerWidget::class.java,
             R.string.w_stopwatch to StopwatchWidget::class.java, R.string.w_world to WorldWidget::class.java,
         ).forEach { (name, type) -> LinkRow(stringResource(name)) { manager.requestPinAppWidget(ComponentName(ctx, type), null, null) } }
     }

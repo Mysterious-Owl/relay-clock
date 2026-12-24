@@ -176,6 +176,8 @@ class RingService : Service() {
 
     private fun finish() {
         current.value = null
+        busy = emptySet()
+        Clock.update(this) // removes a temporary alarm that has just had its last ring
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -196,7 +198,12 @@ class RingService : Service() {
         private val current = MutableStateFlow<Ring?>(null)
         val ring: StateFlow<Ring?> = current
 
+        /** Alarms that are ringing or about to, so they must not be deleted yet. */
+        @Volatile var busy: Set<Long> = emptySet()
+            private set
+
         fun ring(ctx: Context, ids: List<Long> = emptyList(), at: Long = System.currentTimeMillis(), timerMs: Long = 0) {
+            if (ids.isNotEmpty()) busy = ids.toSet()
             ctx.startForegroundService(
                 command(ctx, RING).putExtra("ids", ids.toLongArray()).putExtra("at", at).putExtra("timer", timerMs),
             )

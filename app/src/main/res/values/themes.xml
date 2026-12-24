@@ -2,6 +2,12 @@
     <style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/window</item></style>
     <style name="Ring" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">@android:color/black</item></style>
     <color name="window">#F3F4F7</color>
+    <!-- Only the dialog shows; whatever is behind stays visible. -->
+    <style name="Clear" parent="android:Theme.Material.NoActionBar"><item name="android:windowIsTranslucent">true</item><item name="android:windowBackground">@android:color/transparent</item></style>
+    <style name="StepBtn">
+        <item name="android:layout_width">44dp</item><item name="android:layout_height">44dp</item><item name="android:gravity">center</item>
+        <item name="android:textSize">20sp</item><item name="android:textColor">@color/ink</item>
+    </style>
     <style name="Btn">
         <item name="android:background">@drawable/chip</item><item name="android:textColor">@color/ink</item>
         <item name="android:textSize">14sp</item><item name="android:gravity">center</item>

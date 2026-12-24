@@ -71,7 +71,7 @@ fun AlarmsScreen(onEdit: (Alarm) -> Unit, onNew: () -> Unit, onSettings: () -> U
             }
         }
         if (selected.isEmpty()) FloatingActionButton(
-            onNew, Modifier.align(Alignment.BottomEnd).padding(20.dp),
+            onNew, Modifier.align(Alignment.BottomCenter).padding(20.dp).size(64.dp), shape = CircleShape,
             containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
         ) { Icon(Icons.Default.Add, "Add alarm") }
         else SelectionBar(
@@ -97,7 +97,7 @@ private fun AlarmCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).alpha(if (on) 1f else 0.5f)) {
                 Text(Format.times(ctx, a), fontSize = if (a.series) 27.sp else 40.sp, lineHeight = 46.sp, maxLines = 1, style = Digits)
-                Text(listOf(a.label, Format.repeat(a)).filter(String::isNotBlank).joinToString(", "), color = dim, maxLines = 2)
+                Text(listOf(a.label, Format.repeat(a), if (a.temporary) "then deleted" else "").filter(String::isNotBlank).joinToString(", "), color = dim, maxLines = 2)
             }
             if (selecting) Checkbox(selected, null) else Switch(
                 a.enabled, { Clock.toggle(ctx, a.id) }, enabled = !s.paused,
@@ -134,7 +134,7 @@ private fun AlarmCard(
 @Composable
 fun RingStrip(a: Alarm, offsets: List<Int>, passed: Int, active: Boolean) {
     val c = MaterialTheme.colorScheme
-    val span = Math.floorMod(a.end - a.start, 1440).coerceAtLeast(1)
+    val span = (if (a.byCount) offsets.lastOrNull() ?: 0 else Math.floorMod(a.end - a.start, 1440)).coerceAtLeast(1)
     Canvas(Modifier.fillMaxWidth().height(22.dp).semantics { contentDescription = Format.count(offsets.size, "ring") }) {
         val pad = 3.dp.toPx()
         val w = size.width - pad * 2

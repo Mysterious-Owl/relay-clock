@@ -1,4 +1,4 @@
 <resources>
     <color name="bg">#161A23</color><color name="ink">#F1F2F6</color><color name="dim">#9CA2B0</color>
-    <color name="chip">#262C39</color><color name="accent">#FF9A5C</color><color name="track">#454C5C</color>
+    <color name="chip">#262C39</color><color name="accent">#FF9A5C</color><color name="row_on">#4A2A19</color><color name="track">#454C5C</color>
 </resources>

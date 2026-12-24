@@ -9,13 +9,17 @@ No ads, no accounts and no internet permission.
   <img src="docs/series.png" width="200" alt="Series editor with a random gap of 10 to 15 minutes">
   <img src="docs/dates.png" width="200" alt="Calendar with two dates picked for an alarm">
   <img src="docs/ringing.png" width="200" alt="Ringing screen with snooze, stop this one and hold to stop all">
-  <img src="docs/widgets.png" width="200" alt="Alarm and stopwatch widgets on the home screen">
+  <img src="docs/widgets.png" width="200" alt="Quick alarm widget and time widget on the home screen">
+  <br>
+  <img src="docs/world.png" width="200" alt="World clock with an analogue face and three cities">
+  <img src="docs/stopwatch.png" width="200" alt="Stopwatch with a dial and a lap table">
+  <img src="docs/timer.png" width="200" alt="Timer with sliding hours, minutes and seconds, and saved timers">
 </p>
 
 ## Features
 
 **Alarm series**
-- Choose a start time, an end time and a limit of 2 to 30 rings.
+- Choose a start time, then end the series at a set time or after a set number of rings.
 - Use a fixed gap, or a random one that changes every day so you don't get used to it.
 - See every ring time before you save.
 - Repeat on days of the week, or pick exact dates from a calendar.
@@ -31,11 +35,16 @@ No ads, no accounts and no internet permission.
 - Build a sound library: choose which tones random alarms may use, and add your own songs.
 - Optional slow fade-in and vibration. If a sound can't be played, a built-in tone rings instead.
 
+**Widgets** (add them from Settings)
+- **Quick alarm:** pick a start time, gap and number of alarms, then tap Set. They ring the next time that hour comes round and are deleted afterwards.
+- **Alarms:** tap an alarm to switch it on or off.
+- **Clock:** date, time with seconds and the next alarm, on a colour or picture of your choice.
+- Timer, stopwatch and world clock.
+
 **Everything else**
-- Several timers at once, a stopwatch with laps, and a world clock.
+- Several timers at once and saved ones to start with a tap, a stopwatch with laps, and a world clock.
 - Save stopwatch runs with a name, date and laps.
 - Set defaults for new alarms in Settings.
-- Five widgets: alarms with switches, clock, timer, stopwatch and world clock. Add them from Settings.
 - Works with apps that set alarms and timers through Android's standard intents.
 - Light and dark themes, with optional wallpaper colours.
 

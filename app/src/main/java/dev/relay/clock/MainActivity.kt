@@ -26,7 +26,7 @@ import java.time.DayOfWeek
 class MainActivity : ComponentActivity() {
     private var tab by mutableIntStateOf(0)
     private var editing by mutableStateOf<Alarm?>(null)
-    private var page by mutableStateOf("") // "", settings, library or history
+    private var page by mutableStateOf("") // "", settings, library, clock or history
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,8 +45,9 @@ class MainActivity : ComponentActivity() {
                         BackHandler { editing = null }
                         EditorScreen(alarm, onClose = { editing = null })
                     } else when (page) {
-                        "settings" -> SettingsScreen({ page = "library" }, { page = "" })
+                        "settings" -> SettingsScreen({ page = "library" }, { page = "clock" }, { page = "" })
                         "library" -> LibraryScreen { page = "settings" }
+                        "clock" -> ClockStyleScreen { page = "settings" }
                         "history" -> HistoryScreen { page = "" }
                         else -> Home()
                     }

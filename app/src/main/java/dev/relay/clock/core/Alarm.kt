@@ -20,6 +20,8 @@ data class Alarm(
     val end: Int = 8 * 60,
     val gapMin: Int = 15,
     val gapMax: Int = 15,
+    /** A series ends either at [end], or after [maxRings] rings when this is true. */
+    val byCount: Boolean = false,
     val maxRings: Int = 12,
     /** Empty means one time only, on [onceDay]. */
     val days: Set<DayOfWeek> = emptySet(),
@@ -36,20 +38,26 @@ data class Alarm(
     val ringMin: Int = 5,
     /** Rings at or before this moment are skipped. Drives "skip next" and "stop the rest". */
     val skipUntil: Long = 0,
+    /** Delete it once its last ring is over. Only used by one-time alarms. */
+    val temporary: Boolean = false,
 )
+
+/** What the quick alarm widget is set to. */
+data class Quick(val start: Int = 7 * 60, val gap: Int = 10, val rings: Int = 3)
 
 /** All ring-time maths. No Android code, and no stored list of times: everything is derived. */
 object Schedule {
     /** Offsets in minutes from the start. Random gaps are seeded by date, so they hold still within a day. */
     fun offsets(a: Alarm, epochDay: Long): List<Int> {
         if (!a.series) return listOf(0)
-        val span = Math.floorMod(a.end - a.start, 1440)
+        val span = if (a.byCount) 1439 else Math.floorMod(a.end - a.start, 1440)
+        val most = if (a.byCount) a.maxRings.coerceAtLeast(1) else Int.MAX_VALUE
         val lo = a.gapMin.coerceAtLeast(1)
         val hi = a.gapMax.coerceAtLeast(lo)
         val random = Random(a.id * 1_000_003 + epochDay)
         val out = ArrayList<Int>()
         var t = 0
-        while (t <= span && out.size < a.maxRings.coerceAtLeast(1)) {
+        while (t <= span && out.size < most) {
             out += t
             t += if (lo == hi) lo else random.nextInt(lo, hi + 1)
         }
@@ -99,6 +107,22 @@ object Schedule {
         val day = (-1L..1L).map { today.plusDays(it) }.first { d -> ringsOn(on, d, zone).any { it > now } }
         return on.copy(onceDay = day.toEpochDay())
     }
+
+    /** One-time alarm for the next time [start] comes round, removed when it is over. */
+    fun quick(q: Quick, template: Alarm, id: Long, now: Long, zone: ZoneId): Alarm {
+        val a = template.copy(
+            id = id, series = q.rings > 1, start = q.start, byCount = true, maxRings = q.rings, gapMin = q.gap, gapMax = q.gap,
+            days = emptySet(), dates = emptySet(), label = "", enabled = true, skipUntil = 0, temporary = true,
+        )
+        val today = today(now, zone)
+        val day = if (ringsOn(a, today, zone).first() > now) today else today.plusDays(1)
+        return a.copy(onceDay = day.toEpochDay())
+    }
+
+    /** True when a [Alarm.temporary] alarm has nothing left to ring. */
+    fun isOver(a: Alarm, now: Long, zone: ZoneId): Boolean =
+        a.temporary && a.days.isEmpty() && a.dates.isEmpty() &&
+            ringsOn(a, LocalDate.ofEpochDay(a.onceDay), zone).last() <= maxOf(now, a.skipUntil)
 
     /** Skips exactly one ring; everything after it still happens. */
     fun skipNext(a: Alarm, now: Long, zone: ZoneId): Alarm =

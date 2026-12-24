@@ -1,18 +1,31 @@
 package dev.relay.clock.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,10 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,11 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -45,8 +54,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -150,105 +157,70 @@ fun <T> Options(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Un
     options.forEach { (value, text) -> FilterChip(selected == value, { onSelect(value) }, { Text(text) }, shape = CircleShape) }
 }
 
-/** An exact number with minus and plus. Holding a button keeps counting. */
+/** Keeps a wheel's leftover movement from scrolling the page around it. */
+private object KeepScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
+}
+
+/** A number chosen by sliding up and down. [large] is for a time, where the digits themselves are the display. */
 @Composable
-fun Stepper(label: String, value: Int, range: IntRange, shown: String, set: (Int) -> Unit) {
+fun NumberWheel(
+    label: String, value: Int, range: IntRange, modifier: Modifier = Modifier, large: Boolean = false, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit,
+) {
+    val rowHeight = if (large) 62.dp else 36.dp
+    val list = rememberLazyListState((value - range.first).coerceIn(0, range.last - range.first))
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val current by rememberUpdatedState(value)
     val send by rememberUpdatedState(set)
-    fun step(by: Int) = (current + by).let { if (it in range) send(it) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        StepButton(Icons.Default.Remove, "Less, $label", value > range.first) { step(-1) }
-        Text(shown, Modifier.widthIn(min = 78.dp), textAlign = TextAlign.Center, style = Digits.copy(fontSize = 18.sp))
-        StepButton(Icons.Default.Add, "More, $label", value < range.last) { step(1) }
+    val rowPx = with(LocalDensity.current) { rowHeight.roundToPx() }
+    val centre by remember(range) {
+        derivedStateOf { (range.first + list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > rowPx / 2) 1 else 0).coerceIn(range) }
     }
-}
-
-@Composable
-private fun StepButton(icon: ImageVector, name: String, enabled: Boolean, step: () -> Unit) {
-    val run by rememberUpdatedState(step)
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).alpha(if (enabled) 1f else 0.35f)
-            .semantics { role = Role.Button; contentDescription = name; onClick { run(); true } }
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    coroutineScope {
-                        var held = false
-                        val repeat = launch {
-                            delay(400)
-                            held = true
-                            while (true) { run(); delay(70) }
-                        }
-                        // False when the finger started scrolling the page instead.
-                        val released = tryAwaitRelease()
-                        repeat.cancel()
-                        if (released && !held) run()
-                    }
-                })
-            },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(20.dp)) }
-}
-
-private val RowHeight = 58.dp
-
-/** One scrolling column of a [TimeWheel]. Repeats endlessly and snaps to a value. */
-@Composable
-private fun Wheel(count: Int, initial: Int, name: String, text: (Int) -> String, onChange: (Int) -> Unit) {
-    val list = rememberLazyListState(count * 500 + initial)
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val send by rememberUpdatedState(onChange)
-    val centre by remember {
-        derivedStateOf {
-            val height = list.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: Int.MAX_VALUE
-            list.firstVisibleItemIndex + if (list.firstVisibleItemScrollOffset > height / 2) 1 else 0
-        }
-    }
-    LaunchedEffect(Unit) {
-        var last = centre
+    // Changed from outside, such as the longest gap being pushed up by the shortest.
+    LaunchedEffect(value) { if (value != centre && value in range) list.scrollToItem(value - range.first) }
+    LaunchedEffect(range) {
         snapshotFlow { centre }.collect {
-            if (it != last) {
-                last = it
+            if (it != current) {
                 haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                send(it % count)
+                send(it)
             }
         }
     }
-    LazyColumn(
-        Modifier.width(92.dp).height(RowHeight * 3).semantics { contentDescription = name }, list,
-        contentPadding = PaddingValues(vertical = RowHeight), flingBehavior = rememberSnapFlingBehavior(list),
+    Box(
+        modifier.width(104.dp).height(rowHeight * 3).clearAndSetSemantics {
+            contentDescription = label
+            stateDescription = shown(value)
+            progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat(), (range.last - range.first - 1).coerceAtLeast(0))
+            setProgress { v -> send(v.roundToInt().coerceIn(range)); true }
+        },
+        contentAlignment = Alignment.Center,
     ) {
-        items(count * 1000) { i ->
-            val on = i == centre
-            Box(Modifier.fillMaxWidth().height(RowHeight).clickable(null, null) { scope.launch { list.animateScrollToItem(i) } }, contentAlignment = Alignment.Center) {
-                Text(
-                    text(i % count), fontSize = if (on) 46.sp else 32.sp, style = Digits,
-                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                )
+        if (!large) Box(Modifier.fillMaxWidth().height(rowHeight).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer))
+        LazyColumn(
+            Modifier.fillMaxSize().nestedScroll(KeepScroll), list, contentPadding = PaddingValues(vertical = rowHeight),
+            flingBehavior = rememberSnapFlingBehavior(list),
+        ) {
+            items(range.last - range.first + 1) { i ->
+                val on = range.first + i == centre
+                Box(Modifier.fillMaxWidth().height(rowHeight).clickable(null, null) { scope.launch { list.animateScrollToItem(i) } }, contentAlignment = Alignment.Center) {
+                    Text(
+                        shown(range.first + i), style = Digits, fontSize = if (large) (if (on) 48.sp else 36.sp) else if (on) 20.sp else 16.sp, maxLines = 1,
+                        color = if (on) (if (large) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    )
+                }
             }
         }
     }
 }
 
-/** Scroll wheels for a time of day, in minutes after midnight. Wrap in key() to show another time. */
 @Composable
-fun TimeWheel(minutes: Int, onChange: (Int) -> Unit) {
-    val full = DateFormat.is24HourFormat(LocalContext.current)
-    val now by rememberUpdatedState(minutes)
-    val send by rememberUpdatedState(onChange)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        if (full) Wheel(24, minutes / 60, "Hour", { "%02d".format(it) }) { send(it * 60 + now % 60) }
-        else Wheel(12, minutes / 60 % 12, "Hour", { "${if (it == 0) 12 else it}" }) { send((now / 720 * 12 + it) * 60 + now % 60) }
-        Text(":", fontSize = 40.sp, style = Digits)
-        Wheel(60, minutes % 60, "Minute", { "%02d".format(it) }) { send(now / 60 * 60 + it) }
-        if (!full) Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("AM", "PM").forEachIndexed { i, text ->
-                FilterChip(now / 720 == i, { send(now % 720 + i * 720) }, { Text(text, fontSize = 16.sp) }, shape = CircleShape)
-            }
-        }
+fun NumberRow(label: String, value: Int, range: IntRange, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        NumberWheel(label, value, range, shown = shown, set = set)
     }
-}
 
 /** Calendar for picking any number of dates, from today on. */
 @Composable

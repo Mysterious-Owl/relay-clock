@@ -68,7 +68,10 @@ object Format {
     }
 
     fun times(ctx: Context, a: Alarm): String =
-        if (a.series) "${minutes(ctx, a.start)} – ${minutes(ctx, a.end)}" else minutes(ctx, a.start)
+        if (!a.series) minutes(ctx, a.start)
+        else if (!a.byCount) "${minutes(ctx, a.start)} – ${minutes(ctx, a.end)}"
+        else if (a.gapMin == a.gapMax) "${minutes(ctx, a.start)} – ${minutes(ctx, (a.start + Schedule.offsets(a, 0).last()) % 1440)}"
+        else "From ${minutes(ctx, a.start)}" // random gaps end at a different time each day
 
     fun gap(a: Alarm): String = if (a.gapMin == a.gapMax) "every ${a.gapMin} min" else "every ${a.gapMin}–${a.gapMax} min"
 }

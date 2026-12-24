@@ -1,0 +1,32 @@
+<!-- Quick alarm: start time, gap and number of rings, then one tap to set. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:padding="14dp" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Start" android:textSize="12sp" android:textColor="@color/dim"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/chip" android:gravity="center_vertical">
+                <TextView android:id="@+id/start_less" style="@style/StepBtn" android:text="−" android:contentDescription="Less, Start"/>
+                <TextView android:id="@+id/start" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:textSize="16sp" android:textColor="@color/ink" android:maxLines="1" android:text="7:00"/>
+                <TextView android:id="@+id/start_more" style="@style/StepBtn" android:text="+" android:contentDescription="More, Start"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Gap" android:textSize="12sp" android:textColor="@color/dim"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/chip" android:gravity="center_vertical">
+                <TextView android:id="@+id/gap_less" style="@style/StepBtn" android:text="−" android:contentDescription="Less, Gap"/>
+                <TextView android:id="@+id/gap" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:textSize="16sp" android:textColor="@color/ink" android:maxLines="1" android:text="10 min"/>
+                <TextView android:id="@+id/gap_more" style="@style/StepBtn" android:text="+" android:contentDescription="More, Gap"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="Alarms" android:textSize="12sp" android:textColor="@color/dim"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/chip" android:gravity="center_vertical">
+                <TextView android:id="@+id/rings_less" style="@style/StepBtn" android:text="−" android:contentDescription="Less, Alarms"/>
+                <TextView android:id="@+id/rings" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:textSize="16sp" android:textColor="@color/ink" android:maxLines="1" android:text="3"/>
+                <TextView android:id="@+id/rings_more" style="@style/StepBtn" android:text="+" android:contentDescription="More, Alarms"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/set" style="@style/Btn" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:background="@drawable/btn_main" android:textColor="@color/bg" android:textStyle="bold" android:text="Set"/>
+</LinearLayout>
