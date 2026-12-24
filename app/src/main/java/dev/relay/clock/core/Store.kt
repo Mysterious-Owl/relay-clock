@@ -75,6 +75,9 @@ data class State(
 ) {
     val anyOn get() = !paused && alarms.any { it.enabled }
 
+    /** Ends "all off" from the widget without bringing back the alarms it silenced. */
+    fun unpaused() = if (!paused) this else copy(paused = false, alarms = alarms.map { it.copy(enabled = false) })
+
     /** When this alarm makes a sound next, counting a snooze. */
     fun nextRing(a: Alarm, now: Long, zone: ZoneId): Long? =
         if (paused) null else listOfNotNull(Schedule.next(a, now, zone), snoozes[a.id]?.takeIf { it > now }).minOrNull()

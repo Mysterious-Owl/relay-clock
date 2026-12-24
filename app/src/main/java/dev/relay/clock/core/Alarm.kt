@@ -47,6 +47,9 @@ data class Quick(val start: Int = 7 * 60, val gap: Int = 10, val rings: Int = 3)
 
 /** All ring-time maths. No Android code, and no stored list of times: everything is derived. */
 object Schedule {
+    /** Shortest gap between two rings that can be chosen, in minutes. */
+    const val MIN_GAP = 5
+
     /** Offsets in minutes from the start. Random gaps are seeded by date, so they hold still within a day. */
     fun offsets(a: Alarm, epochDay: Long): List<Int> {
         if (!a.series) return listOf(0)
@@ -123,6 +126,19 @@ object Schedule {
     fun isOver(a: Alarm, now: Long, zone: ZoneId): Boolean =
         a.temporary && a.days.isEmpty() && a.dates.isEmpty() &&
             ringsOn(a, LocalDate.ofEpochDay(a.onceDay), zone).last() <= maxOf(now, a.skipUntil)
+
+    /** How long "off for the day" lasts: before 6 in the morning only today, later tomorrow too. */
+    fun dayOffEnd(now: Long, zone: ZoneId): Long {
+        val t = Instant.ofEpochMilli(now).atZone(zone)
+        return t.toLocalDate().plusDays(if (t.hour < 6) 1 else 2).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+    }
+
+    /** Silences [a] up to [until]. One with nothing left after that is switched off, not deleted, so it can be used again. */
+    fun rest(a: Alarm, until: Long, now: Long, zone: ZoneId): Alarm {
+        if ((next(a, now, zone) ?: return a) > until) return a
+        val rested = a.copy(skipUntil = until)
+        return if (next(rested, now, zone) == null) a.copy(enabled = false) else rested
+    }
 
     /** Skips exactly one ring; everything after it still happens. */
     fun skipNext(a: Alarm, now: Long, zone: ZoneId): Alarm =

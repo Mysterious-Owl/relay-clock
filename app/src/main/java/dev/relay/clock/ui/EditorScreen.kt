@@ -7,6 +7,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,15 +18,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,6 +50,7 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
     val exists = appState().alarms.any { it.id == initial.id }
     var a by remember { mutableStateOf(initial) }
     var picking by remember { mutableIntStateOf(0) } // 1 = start, 2 = end
+    var more by remember { mutableStateOf(false) }
     var pickDates by remember { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
     val zone = ZoneId.systemDefault()
@@ -49,15 +59,13 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
     val next = remember(armed, now) { Schedule.next(armed, now, zone) }
 
     Scaffold(bottomBar = {
-        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            if (next != null) Text(
-                "Rings in ${Format.until(next - now)}, ${Format.dayOf(next)}", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp),
-                color = c.primary, style = MaterialTheme.typography.bodyMedium,
+        Row(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton(onClose, Modifier.size(width = 72.dp, height = 42.dp)) { Icon(Icons.Default.Close, "Cancel") }
+            Text(
+                if (next == null) "" else "Rings in ${Format.until(next - now)}, ${Format.dayOf(next)}", Modifier.weight(1f).padding(horizontal = 8.dp),
+                color = c.primary, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClose, Modifier.weight(1f).height(54.dp)) { Text("Cancel", fontSize = 16.sp) }
-                Button({ Clock.save(ctx, a); onClose() }, Modifier.weight(1f).height(54.dp)) { Text("Save", fontSize = 16.sp) }
-            }
+            FilledIconButton({ Clock.save(ctx, a); onClose() }, Modifier.size(width = 72.dp, height = 42.dp)) { Icon(Icons.Default.Check, "Save") }
         }
     }) { pad ->
         Column(
@@ -73,27 +81,28 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
                     Format.minutes(ctx, a.start), fontSize = 60.sp, lineHeight = 72.sp, style = Digits,
                     modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Change time") { picking = 1 }.padding(horizontal = 16.dp),
                 ) else {
-                    EndChoice(a) { a = it }
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TimeBlock("From", Format.minutes(ctx, a.start), Modifier.weight(1f)) { picking = 1 }
-                        if (a.byCount) CountBlock(a, Modifier.weight(1f)) { a = it }
-                        else TimeBlock("Until", Format.minutes(ctx, a.end), Modifier.weight(1f)) { picking = 2 }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Block(Modifier.weight(1f)) { TimePart("From", Format.minutes(ctx, a.start), Modifier.weight(1f)) { picking = 1 } }
+                        Block(Modifier.weight(1.3f)) {
+                            if (a.byCount) CountPart(a, Modifier.weight(1f)) { a = it }
+                            else TimePart("Until", Format.minutes(ctx, a.end), Modifier.weight(1f)) { picking = 2 }
+                            VerticalDivider(color = c.outlineVariant)
+                            // Shows what a tap changes to: a number of rings, or an end time.
+                            Box(Modifier.width(40.dp).fillMaxHeight().clickable(role = Role.Button) { a = a.copy(byCount = !a.byCount) }, Alignment.Center) {
+                                Icon(
+                                    if (a.byCount) Icons.Outlined.Schedule else Icons.Outlined.Tag,
+                                    if (a.byCount) "End at a time instead" else "End after a number of rings instead", Modifier.size(22.dp), tint = c.primary,
+                                )
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
                 }
                 if (a.series) {
                     val run = next?.let { Schedule.runContaining(armed, it, zone) }.orEmpty()
-                    Spacer(Modifier.height(8.dp))
-                    RingStrip(a, run.map { ((it - run.first()) / 60_000).toInt() }, 0, true)
-                    Text(
-                        Format.count(run.size, "ring") + ": " + (if (run.size > 24) run.take(12) else run).joinToString("  ") { Format.time(ctx, it).replace(' ', '\u00A0') } +
-                            if (run.size > 24) "  …  " + Format.time(ctx, run.last()) else "",
-                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = c.onSurfaceVariant,
-                    )
+                    if (run.isNotEmpty()) RingTimes(run, Modifier.padding(top = 14.dp))
                 }
             }
-            if (a.series) Card { GapOptions(a) { a = it } }
+            AnimatedVisibility(a.series) { Card { GapOptions(a) { a = it } } }
 
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,19 +118,28 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
                     List(7) { WeekFields.of(locale).firstDayOfWeek.plus(it.toLong()) }.forEach { d ->
                         val on = d in a.days
                         Surface(
-                            Modifier.size(42.dp).clip(CircleShape).toggleable(on, role = Role.Checkbox) { a = a.copy(dates = emptySet(), days = if (on) a.days - d else a.days + d) },
+                            Modifier.size(38.dp).clip(CircleShape).toggleable(on, role = Role.Checkbox) { a = a.copy(dates = emptySet(), days = if (on) a.days - d else a.days + d) },
                             shape = CircleShape, color = if (on) c.primary else c.surfaceContainerHighest, contentColor = if (on) c.onPrimary else c.onSurface,
                         ) { Box(contentAlignment = Alignment.Center) { Text(d.getDisplayName(TextStyle.NARROW, locale)) } }
                     }
                 }
             }
-            if (a.dates.isEmpty() && a.days.isEmpty()) Card { Toggle("Delete after it rings", a.temporary) { a = a.copy(temporary = it) } }
             OutlinedTextField(
                 a.label, { a = a.copy(label = it.take(60)) }, Modifier.fillMaxWidth(), label = { Text("Label") },
                 singleLine = true, shape = RoundedCornerShape(20.dp),
             )
             Card("Sound") { SoundOptions(a) { a = it } }
-            Card { RingOptions(a) { a = it } }
+            Card {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (more) "Hide" else "Show") { more = !more }.heightIn(min = 40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("More settings", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.Default.ExpandMore, null, Modifier.rotate(animateFloatAsState(if (more) 180f else 0f, label = "more").value), tint = c.onSurfaceVariant)
+                }
+                if (more) RingOptions(a) { a = it }
+            }
+            AnimatedVisibility(a.dates.isEmpty() && a.days.isEmpty()) { Card { Toggle("Delete after it rings", a.temporary) { a = a.copy(temporary = it) } } }
             if (exists) TextButton({ Clock.delete(ctx, setOf(a.id)); onClose() }, Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Delete alarm", color = c.error)
             }
@@ -146,9 +164,9 @@ fun GapOptions(a: Alarm, set: (Alarm) -> Unit) {
     Spacer(Modifier.height(8.dp))
     if (random) {
         // Each one pushes the other, so the longest always stays above the shortest.
-        NumberRow("Shortest gap", a.gapMin, 1..59, { "$it min" }) { set(a.copy(gapMin = it, gapMax = maxOf(a.gapMax, it + 1))) }
-        NumberRow("Longest gap", a.gapMax, 2..60, { "$it min" }) { set(a.copy(gapMax = it, gapMin = minOf(a.gapMin, it - 1))) }
-    } else NumberRow("Ring every", a.gapMin, 1..60, { "$it min" }) { set(a.copy(gapMin = it, gapMax = it)) }
+        NumberRow("Shortest gap", a.gapMin, Schedule.MIN_GAP..59, { "$it min" }) { set(a.copy(gapMin = it, gapMax = maxOf(a.gapMax, it + 1))) }
+        NumberRow("Longest gap", a.gapMax, Schedule.MIN_GAP + 1..60, { "$it min" }) { set(a.copy(gapMax = it, gapMin = minOf(a.gapMin, it - 1))) }
+    } else NumberRow("Ring every", a.gapMin, Schedule.MIN_GAP..60, { "$it min" }) { set(a.copy(gapMin = it, gapMax = it)) }
 }
 
 /** A series ends one way or the other, never both. */
@@ -160,13 +178,9 @@ fun EndChoice(a: Alarm, set: (Alarm) -> Unit) =
 fun CountRow(a: Alarm, set: (Alarm) -> Unit) = NumberRow("Rings", a.maxRings, 2..60) { set(a.copy(maxRings = it)) }
 
 @Composable
-private fun CountBlock(a: Alarm, modifier: Modifier, set: (Alarm) -> Unit) = Surface(
-    modifier.height(BlockHeight), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-) {
-    Row(Modifier.padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Rings", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        NumberWheel("Rings", a.maxRings, 2..60, Modifier.width(72.dp)) { set(a.copy(maxRings = it)) }
-    }
+private fun CountPart(a: Alarm, modifier: Modifier, set: (Alarm) -> Unit) = Row(modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text("Rings", Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    NumberWheel("Rings", a.maxRings, 2..60, Modifier.width(60.dp)) { set(a.copy(maxRings = it)) }
 }
 
 @Composable
@@ -217,17 +231,17 @@ fun SoundOptions(a: Alarm, set: (Alarm) -> Unit) {
     }
 }
 
-private val BlockHeight = 80.dp
+@Composable
+private fun Block(modifier: Modifier, content: @Composable RowScope.() -> Unit) = Surface(
+    modifier.height(72.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) { Row(verticalAlignment = Alignment.CenterVertically, content = content) }
 
 @Composable
-private fun TimeBlock(title: String, time: String, modifier: Modifier, onClick: () -> Unit) = Surface(
-    onClick, modifier.height(BlockHeight), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-) {
-    Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.Center) {
+private fun TimePart(title: String, time: String, modifier: Modifier, onClick: () -> Unit) =
+    Column(modifier.fillMaxHeight().clickable(onClickLabel = "Change time", onClick = onClick).padding(start = 12.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(time, fontSize = 24.sp, lineHeight = 32.sp, maxLines = 1, style = Digits, color = MaterialTheme.colorScheme.onSurface)
+        Text(time, fontSize = 22.sp, lineHeight = 28.sp, maxLines = 1, style = Digits)
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

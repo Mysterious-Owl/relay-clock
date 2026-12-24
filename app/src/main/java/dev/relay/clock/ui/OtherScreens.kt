@@ -60,7 +60,7 @@ fun WorldScreen() {
     var adding by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 104.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = tabBarSpace()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 LocalClock(Modifier.fillMaxWidth().alpha(if (selected.isEmpty()) 1f else 0f))
             }
@@ -85,8 +85,7 @@ fun WorldScreen() {
                 }
             }
         }
-        if (selected.isEmpty()) FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomCenter).padding(20.dp).size(64.dp), shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Default.Add, "Add cities") }
+        if (selected.isEmpty()) IconButton({ adding = true }, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp)) { Icon(Icons.Default.Add, "Add cities") }
         else SelectionBar(selected.size, s.cities.size, { selected = s.cities.toSet() }, { selected = emptySet() }, {
             Clock.update(ctx) { it.copy(cities = it.cities - selected) }
             selected = emptySet()
@@ -149,7 +148,7 @@ fun StopwatchScreen(onHistory: () -> Unit) {
     var naming by remember { mutableStateOf(false) }
     val tick = ticking(31, sw.running) { SystemClock.elapsedRealtime() }
     val total = sw.elapsed(maxOf(tick, sw.startElapsed))
-    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = tabBarSpace()), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth()) {
             StopwatchFace(total, 260.dp, Modifier.align(Alignment.Center)) {
                 Text(Format.stopwatch(total), fontSize = if (total < 3_600_000) 50.sp else 42.sp, lineHeight = 58.sp, maxLines = 1, style = Digits)
@@ -255,7 +254,7 @@ fun TimerScreen() {
     val selected = picked.intersect(s.presets.map { it.id }.toSet())
     val now = ticking(200, s.timers.any { it.running }) { SystemClock.elapsedRealtime() }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = tabBarSpace()), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             items(s.timers, key = { it.id }) { t ->
                 val left = if (t.running) (t.endElapsed - now).coerceIn(0, t.totalMs) else t.remainMs
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {

@@ -8,20 +8,31 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.HourglassEmpty
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.relay.clock.core.Alarm
 import dev.relay.clock.core.Clock
 import dev.relay.clock.core.Store
 import dev.relay.clock.ui.*
+import kotlinx.coroutines.flow.drop
 import java.time.DayOfWeek
+
+/** What is on screen: the editor when there is an [alarm], otherwise a page. */
+private data class Screen(val page: String, val alarm: Alarm?) {
+    val depth = when { alarm != null -> 3; page == "library" || page == "clock" -> 2; page.isNotEmpty() -> 1; else -> 0 }
+}
 
 class MainActivity : ComponentActivity() {
     private var tab by mutableIntStateOf(0)
@@ -40,16 +51,21 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(dark) { SystemBarStyle.auto(0, 0) { dark }.let { enableEdgeToEdge(it, it) } }
             AppTheme(dark, appState().settings.wallpaperColors) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val alarm = editing
-                    if (alarm != null) {
-                        BackHandler { editing = null }
-                        EditorScreen(alarm, onClose = { editing = null })
-                    } else when (page) {
-                        "settings" -> SettingsScreen({ page = "library" }, { page = "clock" }, { page = "" })
-                        "library" -> LibraryScreen { page = "settings" }
-                        "clock" -> ClockStyleScreen { page = "settings" }
-                        "history" -> HistoryScreen { page = "" }
-                        else -> Home()
+                    AnimatedContent(Screen(page, editing), transitionSpec = {
+                        // Deeper screens come in from the end and leave the same way.
+                        val way = if (targetState.depth >= initialState.depth) 1 else -1
+                        (slideInHorizontally { way * it / 6 } + fadeIn(tween(220, 60))) togetherWith (slideOutHorizontally { -way * it / 6 } + fadeOut(tween(120))) using null
+                    }, contentKey = { if (it.alarm != null) "edit" else it.page }, label = "screen") { shown ->
+                        if (shown.alarm != null) {
+                            BackHandler { editing = null }
+                            EditorScreen(shown.alarm, onClose = { editing = null })
+                        } else when (shown.page) {
+                            "settings" -> SettingsScreen({ page = "library" }, { page = "clock" }, { page = "" })
+                            "library" -> LibraryScreen { page = "settings" }
+                            "clock" -> ClockStyleScreen { page = "settings" }
+                            "history" -> HistoryScreen { page = "" }
+                            else -> Home()
+                        }
                     }
                 }
             }
@@ -74,23 +90,19 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Home() {
-        val tabs = listOf("Alarm" to Icons.Outlined.Alarm, "World" to Icons.Outlined.Language,
-            "Stopwatch" to Icons.Outlined.Timer, "Timer" to Icons.Outlined.HourglassEmpty)
-        Scaffold(bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                tabs.forEachIndexed { i, (name, icon) ->
-                    NavigationBarItem(tab == i, { tab = i }, { Icon(icon, null) }, label = { Text(name) })
-                }
-            }
-        }) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) {
-                when (tab) {
+        val pager = rememberPagerState(tab) { 4 }
+        LaunchedEffect(tab) { if (pager.settledPage != tab) pager.animateScrollToPage(tab) }
+        LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { tab = it } }
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
+                when (i) {
                     0 -> AlarmsScreen({ editing = it }, { editing = newAlarm() }, { page = "settings" })
                     1 -> WorldScreen()
                     2 -> StopwatchScreen { page = "history" }
                     else -> TimerScreen()
                 }
             }
+            TabBar(pager.currentPage, { pager.currentPage + pager.currentPageOffsetFraction }, Modifier.align(Alignment.BottomCenter)) { tab = it }
         }
     }
 

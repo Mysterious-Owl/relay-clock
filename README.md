@@ -5,7 +5,7 @@ An Android alarm clock for people who need more than one alarm. Set a **series**
 No ads, no accounts and no internet permission.
 
 <p>
-  <img src="docs/alarms.png" width="200" alt="Alarm list with a series from 5 to 8 AM and an alarm on chosen dates">
+  <img src="docs/alarms.png" width="200" alt="Alarm list with a series from 5 to 8 AM and two single alarms">
   <img src="docs/series.png" width="200" alt="Series editor with a random gap of 10 to 15 minutes">
   <img src="docs/dates.png" width="200" alt="Calendar with two dates picked for an alarm">
   <img src="docs/ringing.png" width="200" alt="Ringing screen with snooze, stop this one and hold to stop all">
@@ -27,7 +27,8 @@ No ads, no accounts and no internet permission.
 **Turning alarms off**
 - Each upcoming alarm gets its own notification. Tap it to turn that alarm off, or use its buttons to skip rings. Choose how early they appear, or turn them off.
 - Press and hold an alarm to select several, then switch them on or off, or delete them.
-- Skip only the next ring, skip the rest of the day, or switch everything off at once.
+- Skip only the next ring, or skip the rest of the day.
+- Tap the title of the alarm list to turn every alarm off for the day, and once more to turn them all off until you switch them on. The first tap only asks, so a slip does nothing.
 - While an alarm rings, stop that ring, or press and hold to stop all the remaining ones. The hold is deliberate, so a sleepy tap can't cancel your morning.
 
 **Sounds**

@@ -1,22 +1,35 @@
 package dev.relay.clock.ui
 
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.relay.clock.core.*
@@ -34,47 +47,23 @@ fun AlarmsScreen(onEdit: (Alarm) -> Unit, onNew: () -> Unit, onSettings: () -> U
     val selected = picked.intersect(s.alarms.map { it.id }.toSet())
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+            Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = tabBarSpace()),
         ) {
             item {
-                Row(Modifier.padding(start = 8.dp, bottom = 12.dp).alpha(if (selected.isEmpty()) 1f else 0f)) {
-                    Column(Modifier.weight(1f).padding(top = 8.dp)) {
-                        Text(
-                            when {
-                                s.paused -> "Alarms are off"
-                                next == null -> "No alarms on"
-                                else -> "Rings in ${Format.until(next - now)}"
-                            }, fontSize = 34.sp, lineHeight = 40.sp, style = Digits,
-                        )
-                        Text(
-                            when {
-                                s.paused -> "Nothing will ring until you turn them back on."
-                                next == null -> "Turn one on, or add a new one."
-                                else -> "${Format.time(ctx, next)} ${Format.dayOf(next)}"
-                            }, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                Row(Modifier.padding(bottom = 12.dp).alpha(if (selected.isEmpty()) 1f else 0f), verticalAlignment = Alignment.CenterVertically) {
+                    Title(s, next, now, zone, Modifier.weight(1f))
+                    IconButton(onNew) { Icon(Icons.Default.Add, "Add alarm") }
                     IconButton(onSettings) { Icon(Icons.Outlined.Settings, "Settings") }
                 }
             }
             item { SetupCard() }
-            if (s.alarms.isNotEmpty()) item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("All alarms", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Switch(!s.paused, { Clock.setPaused(ctx, !it) }, Modifier.semantics { contentDescription = "All alarms" })
-                }
-            }
             items(s.alarms, key = { it.id }) { a ->
                 val toggle = { picked = if (a.id in picked) picked - a.id else picked + a.id }
                 AlarmCard(a, s, now, zone, a.id in selected, selected.isNotEmpty(), { if (selected.isEmpty()) onEdit(a) else toggle() }, toggle, Modifier.animateItem())
             }
         }
-        if (selected.isEmpty()) FloatingActionButton(
-            onNew, Modifier.align(Alignment.BottomCenter).padding(20.dp).size(64.dp), shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) { Icon(Icons.Default.Add, "Add alarm") }
-        else SelectionBar(
+        if (selected.isNotEmpty()) SelectionBar(
             selected.size, s.alarms.size, { picked = s.alarms.map { it.id }.toSet() }, { picked = emptySet() },
             { Clock.delete(ctx, selected); picked = emptySet() },
         ) {
@@ -84,7 +73,43 @@ fun AlarmsScreen(onEdit: (Alarm) -> Unit, onNew: () -> Unit, onSettings: () -> U
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Time to the next ring. Tapping it switches alarms off in two steps, each confirmed by another tap:
+ * first for the day, then altogether.
+ */
+@Composable
+private fun Title(s: State, next: Long?, now: Long, zone: ZoneId, modifier: Modifier) {
+    val ctx = LocalContext.current
+    var confirmBy by remember { mutableLongStateOf(0) }
+    var toast by remember { mutableStateOf<Toast?>(null) }
+    fun say(text: String, confirm: Boolean) {
+        toast?.cancel()
+        toast = Toast.makeText(ctx, text, Toast.LENGTH_LONG).also { it.show() }
+        confirmBy = if (confirm) SystemClock.elapsedRealtime() + 5000 else 0
+    }
+    Text(
+        if (next == null) "No alarms on" else "Rings in ${Format.until(next - now)}",
+        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Turn off all alarms") {
+            val time = System.currentTimeMillis()
+            val until = Schedule.dayOffEnd(time, zone)
+            val span = if (Format.dayOf(until) == "today") "today" else "today and tomorrow"
+            val quiet = next == null || next > until // nothing rings that soon, so only the second step is left
+            val sure = SystemClock.elapsedRealtime() < confirmBy
+            when {
+                !s.anyOn -> say("No alarms are on", false)
+                !sure && quiet -> say("Tap again to turn off all alarms until you turn them on yourself", true)
+                !sure -> say("Tap again to turn off all alarms for $span", true)
+                quiet -> { Clock.allOff(ctx); say("All alarms are off until you turn them on", false) }
+                else -> {
+                    Clock.restAll(ctx, until)
+                    val more = Store.get(ctx).anyOn
+                    say("Alarms are off for $span" + if (more) ". Tap again to turn them all off." else "", more)
+                }
+            }
+        }.padding(8.dp), fontSize = 28.sp, lineHeight = 36.sp, style = Digits,
+    )
+}
+
 @Composable
 private fun AlarmCard(
     a: Alarm, s: State, now: Long, zone: ZoneId, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier,
@@ -93,59 +118,77 @@ private fun AlarmCard(
     val next = remember(a, now) { Schedule.next(a, now, zone) }
     val on = a.enabled && !s.paused
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
-    SelectableCard(selected, onClick, onLongClick, modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).alpha(if (on) 1f else 0.5f)) {
-                Text(Format.times(ctx, a), fontSize = if (a.series) 27.sp else 40.sp, lineHeight = 46.sp, maxLines = 1, style = Digits)
-                Text(listOf(a.label, Format.repeat(a), if (a.temporary) "then deleted" else "").filter(String::isNotBlank).joinToString(", "), color = dim, maxLines = 2)
+    val run = remember(a, next) { next?.let { Schedule.runContaining(a, it, zone) } }
+    val offsets = run?.map { ((it - run.first()) / 60_000).toInt() } ?: Schedule.offsets(a, a.onceDay)
+    val left = if (run != null && next != null) run.count { it >= next } else offsets.size
+    val snooze = s.snoozes[a.id]
+    val repeats = a.days.isNotEmpty() || a.dates.isNotEmpty()
+    // A one-time alarm has its switch, so it needs no skipping. For the rest it only matters for the next day or so.
+    val skips = @Composable {
+        if (on && repeats && !selecting && next != null) {
+            if (a.skipUntil > now) RoundAction(Icons.AutoMirrored.Filled.Undo, "Undo skip") { Clock.undoSkip(ctx, a.id) }
+            if (next - now < 24 * 3_600_000L) {
+                RoundAction(Icons.Default.SkipNext, "Skip ${Format.time(ctx, next)}") { Clock.skipNext(ctx, a.id) }
+                if (a.series) RoundAction(Icons.Outlined.EventBusy, "Skip all rings ${Format.dayOf(next)}") { Clock.stopRest(ctx, a.id, next) }
             }
+        }
+    }
+    SelectableCard(selected, onClick, onLongClick, modifier, padding = if (a.series) 10.dp else 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).alpha(animateFloatAsState(if (on) 1f else 0.5f, label = "on").value)) {
+                Text(Format.times(ctx, a), fontSize = if (a.series) 25.sp else 36.sp, lineHeight = if (a.series) 30.sp else 40.sp, maxLines = 1, style = Digits)
+                val rings = if (!a.series) "" else (if (left < offsets.size) "$left of ${offsets.size} left" else Format.count(offsets.size, "ring")) + ", " + Format.gap(a).removePrefix("every ")
+                Text(
+                    listOf(a.label, Format.repeat(a), rings, if (a.temporary) "then deleted" else "").filter(String::isNotBlank).joinToString(", "),
+                    color = dim, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (!a.series) skips()
             if (selecting) Checkbox(selected, null) else Switch(
-                a.enabled, { Clock.toggle(ctx, a.id) }, enabled = !s.paused,
-                modifier = Modifier.semantics { contentDescription = "Alarm ${Format.times(ctx, a)}" },
+                on, { Clock.toggle(ctx, a.id) }, Modifier.semantics { contentDescription = "Alarm ${Format.times(ctx, a)}" },
             )
         }
-        if (a.series) {
-            val run = remember(a, next) { next?.let { Schedule.runContaining(a, it, zone) } }
-            val offsets = run?.map { ((it - run.first()) / 60_000).toInt() } ?: Schedule.offsets(a, a.onceDay)
-            val left = if (run != null && next != null) run.count { it >= next } else offsets.size
-            Spacer(Modifier.height(10.dp))
-            RingStrip(a, offsets, if (on) offsets.size - left else 0, on)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (left < offsets.size) "$left of ${offsets.size} rings left, ${Format.gap(a)}" else "${Format.count(offsets.size, "ring")}, ${Format.gap(a)}",
-                style = MaterialTheme.typography.bodyMedium, color = dim,
-            )
+        if (a.series) Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RingStrip(a, offsets, if (on) offsets.size - left else 0, on, Modifier.weight(1f).padding(end = 6.dp).height(16.dp))
+            skips()
         }
-        val snooze = s.snoozes[a.id]
-        // Skipping only matters for the next day or so; hiding it otherwise keeps the list calm.
-        val soon = next != null && next - now < 24 * 3_600_000L
-        if (!s.paused && !selecting && (snooze != null || soon || a.skipUntil > now)) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (snooze != null) AssistChip({ Clock.cancelSnooze(ctx, a.id) }, { Text("Snoozed to ${Format.time(ctx, snooze)}. Cancel") }, shape = CircleShape)
-            if (a.skipUntil > now && next != null) AssistChip({ Clock.undoSkip(ctx, a.id) }, { Text("Undo skip") }, shape = CircleShape)
-            if (soon) {
-                AssistChip({ Clock.skipNext(ctx, a.id) }, { Text("Skip ${Format.time(ctx, next)}") }, shape = CircleShape)
-                if (a.series) AssistChip({ Clock.stopRest(ctx, a.id, next) }, { Text(if (Format.dayOf(next) == "today") "Skip today" else "Skip all") }, shape = CircleShape)
-            }
+        if (snooze != null && !selecting) Row(Modifier.padding(top = 6.dp)) {
+            Pill("Snoozed to ${Format.time(ctx, snooze)}. Cancel", "Cancel snooze") { Clock.cancelSnooze(ctx, a.id) }
         }
     }
 }
 
+@Composable
+private fun RoundAction(icon: ImageVector, meaning: String, onClick: () -> Unit) = Box(
+    Modifier.size(width = 42.dp, height = 34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(role = Role.Button, onClick = onClick),
+    contentAlignment = Alignment.Center,
+) { Icon(icon, meaning, Modifier.size(20.dp)) }
+
+/** A small button. Material's own are 48 dp high with their margins, too tall for a card row. */
+@Composable
+private fun Pill(text: String, meaning: String, onClick: () -> Unit) = Box(
+    Modifier.height(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp).semantics { contentDescription = meaning },
+    contentAlignment = Alignment.Center,
+) { Text(text, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+
 /** The series drawn to scale: one mark per ring between the start and end times. */
 @Composable
-fun RingStrip(a: Alarm, offsets: List<Int>, passed: Int, active: Boolean) {
+fun RingStrip(a: Alarm, offsets: List<Int>, passed: Int, active: Boolean, modifier: Modifier = Modifier.fillMaxWidth().height(22.dp)) {
     val c = MaterialTheme.colorScheme
     val span = (if (a.byCount) offsets.lastOrNull() ?: 0 else Math.floorMod(a.end - a.start, 1440)).coerceAtLeast(1)
-    Canvas(Modifier.fillMaxWidth().height(22.dp).semantics { contentDescription = Format.count(offsets.size, "ring") }) {
+    Canvas(modifier.semantics { contentDescription = Format.count(offsets.size, "ring") }) {
         val pad = 3.dp.toPx()
         val w = size.width - pad * 2
+        val mark = minOf(4.dp.toPx(), w / offsets.size.coerceAtLeast(1) * 0.5f) // stays apart when there is little room
         drawLine(c.outlineVariant, Offset(pad, center.y), Offset(size.width - pad, center.y), 2.dp.toPx())
         offsets.forEachIndexed { i, m ->
             val x = pad + w * m / span
             val done = i < passed
-            val h = if (done) 4.dp.toPx() else 9.dp.toPx()
+            val h = size.height * if (done) 0.18f else 0.41f
             drawLine(
                 if (active && !done) c.primary else c.outline, Offset(x, center.y - h), Offset(x, center.y + h),
-                4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round,
+                mark, androidx.compose.ui.graphics.StrokeCap.Round,
             )
         }
     }

@@ -101,11 +101,12 @@ object Clock {
     private fun editAlarm(ctx: Context, id: Long, f: (Alarm) -> Alarm) =
         update(ctx) { s -> s.copy(alarms = s.alarms.map { if (it.id == id) f(it) else it }) }
 
-    fun save(ctx: Context, a: Alarm) = update(ctx) { s ->
+    fun save(ctx: Context, a: Alarm) = update(ctx) { old ->
+        val s = old.unpaused()
         val armed = Schedule.arm(if (a.days.isEmpty() && a.dates.isEmpty()) a else a.copy(temporary = false), System.currentTimeMillis(), ZoneId.systemDefault())
         s.copy(
             alarms = (s.alarms.filter { it.id != a.id } + armed).sortedWith(compareBy({ it.start }, { it.id })),
-            snoozes = s.snoozes - a.id, paused = false,
+            snoozes = s.snoozes - a.id,
         )
     }
 
@@ -113,9 +114,10 @@ object Clock {
     fun setQuick(ctx: Context, q: Quick): Alarm {
         val now = System.currentTimeMillis()
         val new = Schedule.quick(q, Store.get(ctx).settings.defaults, now, now, ZoneId.systemDefault())
-        update(ctx) { s ->
+        update(ctx) { old ->
+            val s = old.unpaused()
             val rest = s.alarms.filterNot { it.temporary && it.copy(id = new.id, enabled = true, skipUntil = 0) == new }
-            s.copy(alarms = (rest + new).sortedWith(compareBy({ it.start }, { it.id })), paused = false, quick = q)
+            s.copy(alarms = (rest + new).sortedWith(compareBy({ it.start }, { it.id })), quick = q)
         }
         return new
     }
@@ -123,7 +125,8 @@ object Clock {
     fun delete(ctx: Context, ids: Set<Long>) =
         update(ctx) { s -> s.copy(alarms = s.alarms.filter { it.id !in ids }, snoozes = s.snoozes - ids) }
 
-    fun setEnabled(ctx: Context, ids: Set<Long>, on: Boolean) = update(ctx) { s ->
+    fun setEnabled(ctx: Context, ids: Set<Long>, on: Boolean) = update(ctx) { old ->
+        val s = if (on) old.unpaused() else old
         val now = System.currentTimeMillis()
         s.copy(snoozes = s.snoozes - ids, alarms = s.alarms.map {
             if (it.id !in ids || it.enabled == on) it
@@ -134,7 +137,8 @@ object Clock {
     fun settings(ctx: Context, change: (Settings) -> Settings) =
         update(ctx) { it.copy(settings = change(it.settings)) }
 
-    fun toggle(ctx: Context, id: Long) = update(ctx) { s ->
+    fun toggle(ctx: Context, id: Long) = update(ctx) { old ->
+        val s = old.unpaused()
         s.copy(snoozes = s.snoozes - id, alarms = s.alarms.map {
             if (it.id != id) it
             else if (it.enabled) it.copy(enabled = false)
@@ -142,15 +146,12 @@ object Clock {
         })
     }
 
-    /** A tap on the alarms widget. After "all off" it brings back only the alarm that was tapped. */
-    fun switchRow(ctx: Context, id: Long) {
-        if (!Store.get(ctx).paused) return toggle(ctx, id)
-        update(ctx) { s ->
-            s.copy(paused = false, alarms = s.alarms.map {
-                if (it.id == id) Schedule.arm(it, System.currentTimeMillis(), ZoneId.systemDefault()) else it.copy(enabled = false)
-            })
-        }
+    /** Silences every alarm up to [until]. */
+    fun restAll(ctx: Context, until: Long) = update(ctx) { s ->
+        s.copy(snoozes = s.snoozes.filterValues { it > until }, alarms = s.alarms.map { Schedule.rest(it, until, System.currentTimeMillis(), ZoneId.systemDefault()) })
     }
+
+    fun allOff(ctx: Context) = update(ctx) { s -> s.copy(snoozes = emptyMap(), alarms = s.alarms.map { it.copy(enabled = false) }) }
 
     /** Off keeps which alarms were on, so on brings the same ones back. If none were, it switches on every alarm. */
     fun switchAll(ctx: Context) {

@@ -1,14 +1,12 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:padding="14dp" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-        <TextView android:id="@+id/next" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="17sp" android:textColor="@color/accent" android:maxLines="1" android:ellipsize="end"/>
-        <TextView android:id="@+id/add" style="@style/Btn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="44dp" android:textSize="22sp" android:text="+" android:contentDescription="Add alarm"/>
-    </LinearLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:paddingHorizontal="12dp" android:paddingTop="10dp" android:paddingBottom="4dp" android:orientation="vertical">
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null"/>
         <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="Tap + to set an alarm" android:textColor="@color/dim"/>
     </FrameLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp">
-        <TextView android:id="@+id/skip" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:text="Skip next"/>
-        <TextView android:id="@+id/all" style="@style/Btn" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="All off"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:id="@+id/next" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:paddingStart="6dp" android:paddingEnd="4dp" android:gravity="center_vertical" android:textSize="15sp" android:textColor="@color/accent" android:maxLines="1" android:ellipsize="end"/>
+        <ImageView android:id="@+id/skip" android:layout_width="44dp" android:layout_height="44dp" android:scaleType="center" android:src="@drawable/ic_skip" android:contentDescription="Skip next ring"/>
+        <ImageView android:id="@+id/all" android:layout_width="44dp" android:layout_height="44dp" android:scaleType="center" android:src="@drawable/ic_all_off" android:contentDescription="Turn all off"/>
+        <ImageView android:id="@+id/add" android:layout_width="44dp" android:layout_height="44dp" android:scaleType="center" android:src="@drawable/ic_add" android:contentDescription="Add alarm"/>
     </LinearLayout>
 </LinearLayout>

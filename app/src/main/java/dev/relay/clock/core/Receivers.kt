@@ -46,7 +46,7 @@ class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getLongExtra("id", 0)
         when (intent.getStringExtra("do") ?: intent.action) {
-            "switchRow" -> Clock.switchRow(ctx, id)
+            "toggle" -> Clock.toggle(ctx, id)
             "switchAll" -> Clock.switchAll(ctx)
             "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else Clock.skipNext(ctx, it) } }
             "turnOff" -> {
@@ -60,7 +60,7 @@ class ActionReceiver : BroadcastReceiver() {
             "unsnooze" -> Clock.cancelSnooze(ctx, id)
             "upcomingDismissed" -> next(ctx, id)?.let { at -> Clock.update(ctx) { it.copy(upcomingDismissed = it.upcomingDismissed + (id to at)) } }
             "quickStart" -> quick(ctx) { it.copy(start = Math.floorMod(it.start + id.toInt(), 1440)) }
-            "quickGap" -> quick(ctx) { it.copy(gap = (it.gap + id.toInt()).coerceIn(1, 60)) }
+            "quickGap" -> quick(ctx) { it.copy(gap = (it.gap + id.toInt()).coerceIn(Schedule.MIN_GAP, 60)) }
             "quickRings" -> quick(ctx) { it.copy(rings = (it.rings + id.toInt()).coerceIn(1, 30)) }
             "quickSet" -> quickSet(ctx, Store.get(ctx).quick)
             "timerStart" -> Clock.startTimer(ctx, id)

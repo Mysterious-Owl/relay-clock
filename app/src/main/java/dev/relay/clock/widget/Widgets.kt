@@ -81,7 +81,8 @@ object Widgets {
         setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java).putExtra("new", true).setData(Uri.parse("relay:new")), PendingIntent.FLAG_IMMUTABLE))
         show(R.id.all, s.alarms.isNotEmpty())
-        setTextViewText(R.id.all, if (s.anyOn) "All off" else "All on")
+        setImageViewResource(R.id.all, if (s.anyOn) R.drawable.ic_all_off else R.drawable.ic_all_on)
+        setContentDescription(R.id.all, if (s.anyOn) "Turn all off" else "Turn all on")
         setOnClickPendingIntent(R.id.all, Notify.action(ctx, "switchAll"))
         show(R.id.skip, s.armedAt != 0L)
         setOnClickPendingIntent(R.id.skip, Notify.action(ctx, "skipNext"))
@@ -97,7 +98,7 @@ object Widgets {
                 setInt(R.id.card, "setBackgroundResource", if (on) R.drawable.row_on else R.drawable.row_off)
                 listOf(R.id.time, R.id.label, R.id.detail).forEach { setColor(it, "setTextColor", if (on) R.color.ink else R.color.dim) }
                 setContentDescription(R.id.row, "${listOf(a.label, Format.times(ctx, a), Format.repeat(a)).filter(String::isNotBlank).joinToString(", ")}, ${if (on) "on" else "off"}. Tap to switch.")
-                setOnClickFillInIntent(R.id.row, Intent().putExtra("do", "switchRow").putExtra("id", a.id))
+                setOnClickFillInIntent(R.id.row, Intent().putExtra("do", "toggle").putExtra("id", a.id))
             })
         }
         setRemoteAdapter(R.id.list, items.build())

@@ -52,6 +52,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +70,7 @@ import java.time.temporal.WeekFields
 fun Card(title: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
     modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Column(Modifier.animateContentSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
         if (title != null) Text(title, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
         content()
     }
@@ -75,15 +78,15 @@ fun Card(title: String? = null, modifier: Modifier = Modifier, content: @Composa
 
 /** A card that can be ticked by long press. */
 @Composable
-fun SelectableCard(selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun SelectableCard(selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(26.dp)
     val c = MaterialTheme.colorScheme
     Surface(
-        modifier.fillMaxWidth().semantics { this.selected = selected }, shape = shape, color = if (selected) c.secondaryContainer else c.surfaceContainer,
+        modifier.fillMaxWidth().semantics { this.selected = selected }, shape = shape, color = animateColorAsState(if (selected) c.secondaryContainer else c.surfaceContainer, label = "card").value,
         border = if (selected) BorderStroke(2.dp, c.primary) else null,
     ) {
         Column(
-            Modifier.clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select").padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select").animateContentSize().padding(horizontal = 20.dp, vertical = padding),
             content = content,
         )
     }

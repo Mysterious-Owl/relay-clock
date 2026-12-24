@@ -105,6 +105,23 @@ class ScheduleTest {
         assertTrue(s.anyOn); assertFalse(s.copy(paused = true).anyOn)
         assertFalse(s.copy(alarms = s.alarms.map { it.copy(enabled = false) }).anyOn)
     }
+    @Test fun `off for the day covers tomorrow too once it is past 6`() {
+        assertEquals(at(25, 0, 0) - 1, Schedule.dayOffEnd(at(24, 5, 59), zone))
+        assertEquals(at(26, 0, 0) - 1, Schedule.dayOffEnd(at(24, 6, 0), zone))
+        val now = at(24, 12, 0); val until = Schedule.dayOffEnd(now, zone)
+        val daily = Alarm(1, start = 420, days = DayOfWeek.entries.toSet())
+        assertEquals(at(26, 7, 0), Schedule.next(Schedule.rest(daily, until, now, zone), now, zone))
+        val once = Schedule.arm(Alarm(2, start = 420, temporary = true), now, zone)
+        val off = Schedule.rest(once, until, now, zone)
+        assertFalse(off.enabled); assertFalse(Schedule.isOver(off, now, zone))
+        val later = Alarm(3, start = 420, dates = setOf(LocalDate.of(2026, 12, 30).toEpochDay()))
+        assertEquals(later, Schedule.rest(later, until, now, zone))
+    }
+    @Test fun `ending all off from the widget does not bring the others back`() {
+        val s = State(alarms = listOf(Alarm(1), Alarm(2)))
+        assertEquals(s, s.unpaused())
+        assertFalse(s.copy(paused = true).unpaused().anyOn)
+    }
     @Test fun `chosen dates ring on those days only and past ones are dropped`() {
         val days = setOf(24, 27, 30).map { LocalDate.of(2026, 12, it).toEpochDay() }.toSet()
         val a = Schedule.arm(Alarm(1, start = 420, dates = days), at(24, 12, 0), zone)
