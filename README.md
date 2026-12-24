@@ -38,7 +38,14 @@ Nothing runs in the background. The app gives Android one wake-up time, for the 
 
 ## Install
 
-You need Android 14 or newer. There is no ready-made download yet, so build it from source:
+You need Android 14 or newer.
+
+1. On your phone, download the APK from the [latest release](https://github.com/Mysterious-Owl/relay-clock/releases/latest).
+2. Open it, and allow your browser or file manager to install unknown apps if Android asks.
+
+Each release also includes a SHA-256 checksum, so you can check the download.
+
+### Build from source
 
 1. Install [Android Studio](https://developer.android.com/studio), including Android SDK 37.
 2. Clone this repository and open it in Android Studio once, so it creates `local.properties`.
@@ -49,7 +56,7 @@ You need Android 14 or newer. There is no ready-made download yet, so build it f
 adb install app/build/outputs/apk/release/app-release.apk
 ```
 
-The command line needs `JAVA_HOME` set to JDK 17 or newer. Release builds are signed with your local debug key, which is fine for your own phone but not for publishing.
+The command line needs `JAVA_HOME` set to JDK 17 or newer. Your own builds are signed with your local debug key, so Android won't install them over the downloaded version. Uninstall that first, which also deletes its alarms.
 
 ### First run
 
@@ -84,3 +91,7 @@ Kotlin and Jetpack Compose, with no database or dependency injection.
 | `widget/`, `ui/` | Widgets and app screens |
 
 Run the tests with `./gradlew :app:testDebugUnitTest`.
+
+## Licence
+
+[MIT](LICENSE)

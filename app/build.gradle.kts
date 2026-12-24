@@ -13,10 +13,18 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    // The release key lives outside the project, in ~/.gradle/gradle.properties. Without it, a release
+    // build uses the local debug key, which is fine for your own phone.
+    val storePath = providers.gradleProperty("relayClockStoreFile").orNull
+    if (storePath != null) signingConfigs.create("release") {
+        storeFile = file(storePath)
+        storePassword = providers.gradleProperty("relayClockStorePassword").get()
+        keyAlias = "relay-clock"
+        keyPassword = storePassword
+    }
     buildTypes {
         release {
-            // Debug key: fine for installing on your own phone, not for the Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
