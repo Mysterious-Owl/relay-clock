@@ -48,9 +48,9 @@ fun SettingsScreen(onLibrary: () -> Unit, onClockStyle: () -> Unit, onBack: () -
             item { SetupCard() }
             item {
                 Card("Upcoming alarm notification") {
-                    Text("Shows the next alarm with a button to skip it.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text("One for each alarm. Tap it to turn that alarm off.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     Options(listOf(0 to "Off", 15 to "15 min before", 60 to "1 hour before", 120 to "2 hours before", Settings.ALWAYS to "Always"), s.upcomingMin) { v ->
-                        Clock.update(ctx) { it.copy(upcomingDismissed = 0, settings = it.settings.copy(upcomingMin = v)) }
+                        Clock.update(ctx) { it.copy(upcomingDismissed = emptyMap(), settings = it.settings.copy(upcomingMin = v)) }
                     }
                 }
             }

@@ -52,11 +52,11 @@ class RingActivity : ComponentActivity() {
 private fun RingScreen(r: Ring, send: (String) -> Unit) {
     val ctx = LocalContext.current
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xFF0C0E13), 0.6f to Color(0xFF2A1A1A), 1f to Color(0xFF8A3F1C)))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xFF121314), 0.6f to Color(0xFF17262E), 1f to Color(0xFF297AA0)))
             .systemBarsPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val white = Color(0xFFF6F3F1)
+        val white = Color(0xFFF3F5F6)
         Spacer(Modifier.weight(0.6f))
         Text(Format.time(ctx, wallClock()), color = white, fontSize = 72.sp, lineHeight = 80.sp, maxLines = 1, style = Digits)
         val title = if (r.isTimer) "Timer done, ${Format.duration(r.timerMs)}" else r.label
@@ -73,7 +73,7 @@ private fun RingScreen(r: Ring, send: (String) -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
         }
-        Button({ send(RingService.STOP) }, big, colors = ButtonDefaults.buttonColors(white, Color(0xFF2B1000))) {
+        Button({ send(RingService.STOP) }, big, colors = ButtonDefaults.buttonColors(white, Color(0xFF121314))) {
             Text(if (r.left > 0) "Stop this one" else "Stop", fontSize = 19.sp)
         }
         if (r.left > 0) {

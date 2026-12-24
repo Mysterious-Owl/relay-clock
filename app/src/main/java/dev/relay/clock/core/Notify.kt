@@ -23,7 +23,8 @@ object Notify {
     const val RING_ID = 1
     private const val STOPWATCH_ID = 2
     private const val MISSED_ID = 3
-    private const val UPCOMING_ID = 4
+    private const val UPCOMING = "upcoming"
+    private const val OFF = "off"
 
     private fun manager(ctx: Context) = ctx.getSystemService(NotificationManager::class.java)
 
@@ -34,10 +35,10 @@ object Notify {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },
             NotificationChannel("running", "Running timers and stopwatch", NotificationManager.IMPORTANCE_LOW),
-            NotificationChannel("upcoming", "Upcoming alarm", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel("upcoming", "Upcoming alarms", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel("missed", "Missed alarms", NotificationManager.IMPORTANCE_DEFAULT),
         ))
-        return NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat).setColor(0xFFFF8A4C.toInt())
+        return NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat).setColor(ctx.getColor(R.color.accent))
     }
 
     fun openApp(ctx: Context, tab: Int): PendingIntent = PendingIntent.getActivity(
@@ -76,23 +77,52 @@ object Notify {
             .setContentText(listOf(Format.time(ctx, at), label).filter(String::isNotBlank).joinToString(" · ")).build(),
     )
 
-    /** A quiet "next alarm" notice with skip buttons. */
+    /** A quiet notice for each alarm that rings soon. Tapping it turns that alarm off. */
     fun upcoming(ctx: Context, s: State, now: Long) {
-        val at = s.armedAt
+        val nm = manager(ctx)
+        val zone = ZoneId.systemDefault()
         val lead = s.settings.upcomingMin
-        val due = lead == Settings.ALWAYS || at - now <= lead * 60_000L
-        val a = s.alarms.firstOrNull { it.id in s.armedIds }
-        if (at <= now || lead == 0 || !due || a == null || s.upcomingDismissed == at) return manager(ctx).cancel(UPCOMING_ID)
-        val snoozed = s.snoozes[a.id] == at
-        val left = Schedule.runContaining(a, at, ZoneId.systemDefault()).count { it >= at }
-        manager(ctx).notify(UPCOMING_ID, builder(ctx, "upcoming")
-            .setContentTitle((if (snoozed) "Snoozed to " else "Alarm at ") + "${Format.time(ctx, at)} ${Format.dayOf(at)}")
-            .setContentText(listOf(a.label, if (a.series && !snoozed) "$left rings left, ${Format.gap(a)}" else "").filter(String::isNotBlank).joinToString(" · ").ifEmpty { null })
-            .setSilent(true).setOngoing(lead == Settings.ALWAYS).setShowWhen(false).setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setContentIntent(openApp(ctx, 0)).setDeleteIntent(action(ctx, "upcomingDismissed", at))
-            .addAction(0, if (snoozed) "Cancel snooze" else "Skip", action(ctx, "skipNext"))
-            .apply { if (a.series && left > 1 && !snoozed) addAction(0, "Skip all $left", action(ctx, "skipAll")) }.build())
+        val due = if (lead == 0) emptyList() else s.alarms.mapNotNull { a -> s.nextRing(a, now, zone)?.let { a to it } }
+            .filter { (a, at) -> (lead == Settings.ALWAYS || at - now <= lead * 60_000L) && s.upcomingDismissed[a.id] != at }
+            .sortedByDescending { it.second } // the newest notification goes on top, so the soonest alarm is sent last
+        val shown = nm.activeNotifications.filter { it.tag == UPCOMING }
+        shown.filter { n -> due.none { (a, _) -> a.id.toInt() == n.id } }.forEach { nm.cancel(UPCOMING, it.id) }
+        nm.activeNotifications.filter { n -> n.tag == OFF && s.alarms.none { it.id.toInt() == n.id && !it.enabled } }.forEach { nm.cancel(OFF, it.id) }
+        nm.cancel(4) // the single notice that 0.3.0 and earlier showed
+
+        due.forEach { (a, at) ->
+            val snoozed = s.snoozes[a.id] == at
+            val left = Schedule.runContaining(a, at, zone).count { it >= at }
+            val again = Schedule.next(Schedule.skipNext(a, now, zone), now, zone) != null
+            val rings = if (a.series && !snoozed) "${Format.count(left, "ring")} left, ${Format.gap(a)}" else ""
+            val n = builder(ctx, "upcoming")
+                .setContentTitle((if (snoozed) "Snoozed to " else "Alarm at ") + "${Format.time(ctx, at)} ${Format.dayOf(at)}")
+                .setContentText(listOf("Tap to turn off", a.label, rings).filter(String::isNotBlank).joinToString(" · "))
+                .setSilent(true).setOngoing(lead == Settings.ALWAYS).setShowWhen(false).setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setGroup("alarm${a.id}") // a group each, so Android is less eager to fold them into one that has to be opened first
+                .setContentIntent(action(ctx, "turnOff", a.id)).setDeleteIntent(action(ctx, "upcomingDismissed", a.id))
+                .apply {
+                    if (snoozed) addAction(0, "Cancel snooze", action(ctx, "unsnooze", a.id)) else if (again) addAction(0, "Skip", action(ctx, "skipRing", a.id))
+                    if (left > 1 && !snoozed) addAction(0, "Skip all $left", action(ctx, "skipRest", a.id))
+                }.build()
+            // Android drops updates that come too fast, so only changed ones are sent.
+            if (shown.none { it.id == a.id.toInt() && sameText(it.notification, n) }) nm.notify(UPCOMING, a.id.toInt(), n)
+        }
     }
+
+    private fun sameText(a: Notification, b: Notification): Boolean {
+        fun texts(n: Notification) = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT).map { n.extras.getCharSequence(it).toString() } +
+            n.actions.orEmpty().map { it.title.toString() } + (n.flags and Notification.FLAG_ONGOING_EVENT).toString()
+        return texts(a) == texts(b)
+    }
+
+    /** Takes the place of the notice that was tapped, in case the tap was a mistake. */
+    fun turnedOff(ctx: Context, a: Alarm) = manager(ctx).notify(
+        OFF, a.id.toInt(),
+        builder(ctx, "upcoming").setContentTitle("${Format.times(ctx, a)} is off")
+            .setContentText(listOf("Tap to turn it back on", a.label).filter(String::isNotBlank).joinToString(" · "))
+            .setSilent(true).setShowWhen(false).setTimeoutAfter(10 * 60_000L).setGroup("alarm${a.id}").setContentIntent(action(ctx, "turnOn", a.id)).build(),
+    )
 
     /** Timers stay until cancelled and the stopwatch until reset. Android draws the ticking digits, so they cost nothing. */
     fun ongoing(ctx: Context, s: State) {

@@ -25,7 +25,7 @@ No ads, no accounts and no internet permission.
 - Repeat on days of the week, or pick exact dates from a calendar.
 
 **Turning alarms off**
-- An upcoming alarm notification lets you skip the next ring. Choose how early it appears, or turn it off.
+- Each upcoming alarm gets its own notification. Tap it to turn that alarm off, or use its buttons to skip rings. Choose how early they appear, or turn them off.
 - Press and hold an alarm to select several, then switch them on or off, or delete them.
 - Skip only the next ring, skip the rest of the day, or switch everything off at once.
 - While an alarm rings, stop that ring, or press and hold to stop all the remaining ones. The hold is deliberate, so a sleepy tap can't cancel your morning.

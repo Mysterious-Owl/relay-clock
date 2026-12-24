@@ -217,7 +217,7 @@ fun SoundOptions(a: Alarm, set: (Alarm) -> Unit) {
     }
 }
 
-private val BlockHeight = 116.dp
+private val BlockHeight = 80.dp
 
 @Composable
 private fun TimeBlock(title: String, time: String, modifier: Modifier, onClick: () -> Unit) = Surface(

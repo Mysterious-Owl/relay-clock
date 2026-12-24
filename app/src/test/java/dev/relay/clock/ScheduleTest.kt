@@ -66,7 +66,7 @@ class ScheduleTest {
             snoozes = mapOf(7L to 99L), timers = listOf(CountTimer(1, 2, 3, 4, 5)),
             stopwatch = Stopwatch(1, 2, 3, listOf(4, 5)), armedAt = 9, armedIds = listOf(7), lastSound = "a", bootCount = 2, paused = true)
         val full = s.copy(
-            alarms = s.alarms.map { it.copy(dates = setOf(20811L, 20815L), temporary = true) }, runs = listOf(Run(1, "5k", 2, 3, listOf(4L))), upcomingDismissed = 8,
+            alarms = s.alarms.map { it.copy(dates = setOf(20811L, 20815L), temporary = true) }, runs = listOf(Run(1, "5k", 2, 3, listOf(4L))), upcomingDismissed = mapOf(7L to 8L),
             settings = Settings(Alarm(0, vibrate = false), Settings.ALWAYS, Look.DARK, true, setOf("t"), listOf(Song("u", "n")), -5, true), quick = Quick(1, 2, 3), presets = listOf(Preset(1, "Tea", 2)),
             timers = s.timers.map { it.copy(name = "Tea") })
         assertEquals(full, Codec.decode(Codec.encode(full)))
@@ -94,6 +94,16 @@ class ScheduleTest {
         assertTrue(Schedule.isOver(Schedule.stopRest(a, at(25, 7, 0), zone), at(25, 7, 1), zone))
         assertFalse(Schedule.isOver(a.copy(temporary = false), at(26, 7, 0), zone))
         assertFalse(Schedule.quick(q.copy(rings = 1), template, 1, at(24, 7, 5), zone).series)
+    }
+    @Test fun `each alarm knows its own next ring, counting a snooze`() {
+        val day = LocalDate.of(2026, 12, 25).toEpochDay()
+        val early = Alarm(1, start = 420, onceDay = day); val late = Alarm(2, start = 480, onceDay = day)
+        val s = State(alarms = listOf(early, late), snoozes = mapOf(2L to at(25, 6, 30)))
+        assertEquals(listOf(at(25, 7, 0), at(25, 6, 30)), s.alarms.map { s.nextRing(it, at(25, 6, 0), zone) })
+        assertEquals(at(25, 8, 0), s.nextRing(late, at(25, 6, 30), zone))
+        assertNull(s.copy(paused = true).nextRing(early, at(25, 6, 0), zone))
+        assertTrue(s.anyOn); assertFalse(s.copy(paused = true).anyOn)
+        assertFalse(s.copy(alarms = s.alarms.map { it.copy(enabled = false) }).anyOn)
     }
     @Test fun `chosen dates ring on those days only and past ones are dropped`() {
         val days = setOf(24, 27, 30).map { LocalDate.of(2026, 12, it).toEpochDay() }.toSet()

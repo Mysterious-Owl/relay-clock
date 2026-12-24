@@ -149,23 +149,22 @@ fun StopwatchScreen(onHistory: () -> Unit) {
     var naming by remember { mutableStateOf(false) }
     val tick = ticking(31, sw.running) { SystemClock.elapsedRealtime() }
     val total = sw.elapsed(maxOf(tick, sw.startElapsed))
-    Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledTonalButton(onHistory, Modifier.align(Alignment.End)) {
-            Icon(Icons.Outlined.History, null, Modifier.size(18.dp))
-            Text(if (state.runs.isEmpty()) "History" else "History, ${state.runs.size}", Modifier.padding(start = 8.dp))
-        }
-        StopwatchFace(total, 280.dp, Modifier.padding(top = 12.dp)) {
-            Text(Format.stopwatch(total), fontSize = if (total < 3_600_000) 50.sp else 42.sp, lineHeight = 58.sp, maxLines = 1, style = Digits)
-            Text(if (sw.laps.isEmpty()) " " else Format.stopwatch(total - sw.laps.last()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = Digits.copy(fontSize = 17.sp))
-        }
-        Laps(sw.laps, Modifier.weight(1f).padding(top = 20.dp, bottom = 8.dp))
-        if (!sw.running && total > 0) TextButton({ naming = true }) { Text("Save to history", fontSize = 16.sp) }
-        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton({ Clock.resetStopwatch(ctx) }, Modifier.size(56.dp), enabled = !sw.running && total > 0) { Icon(Icons.Default.Refresh, "Reset") }
-            FilledIconButton({ Clock.toggleStopwatch(ctx) }, Modifier.size(76.dp)) {
-                Icon(if (sw.running) Icons.Default.Pause else Icons.Default.PlayArrow, if (sw.running) "Pause" else if (total > 0) "Resume" else "Start", Modifier.size(36.dp))
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth()) {
+            StopwatchFace(total, 260.dp, Modifier.align(Alignment.Center)) {
+                Text(Format.stopwatch(total), fontSize = if (total < 3_600_000) 50.sp else 42.sp, lineHeight = 58.sp, maxLines = 1, style = Digits)
+                Text(if (sw.laps.isEmpty()) " " else Format.stopwatch(total - sw.laps.last()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = Digits.copy(fontSize = 17.sp))
             }
-            FilledTonalIconButton({ Clock.lap(ctx) }, Modifier.size(56.dp), enabled = sw.running) { Icon(Icons.Outlined.Flag, "Lap") }
+            FilledTonalIconButton(onHistory, Modifier.align(Alignment.TopEnd)) { Icon(Icons.Outlined.History, "Stopwatch history") }
+        }
+        Laps(sw.laps, Modifier.weight(1f).padding(top = 14.dp))
+        if (!sw.running && total > 0) TextButton({ naming = true }) { Text("Save to history", fontSize = 16.sp) }
+        Row(Modifier.padding(top = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton({ Clock.resetStopwatch(ctx) }, Modifier.size(48.dp), enabled = !sw.running && total > 0) { Icon(Icons.Default.Refresh, "Reset") }
+            FilledIconButton({ Clock.toggleStopwatch(ctx) }, Modifier.size(60.dp)) {
+                Icon(if (sw.running) Icons.Default.Pause else Icons.Default.PlayArrow, if (sw.running) "Pause" else if (total > 0) "Resume" else "Start", Modifier.size(30.dp))
+            }
+            FilledTonalIconButton({ Clock.lap(ctx) }, Modifier.size(48.dp), enabled = sw.running) { Icon(Icons.Outlined.Flag, "Lap") }
         }
     }
     if (naming) NameDialog("Save run", "Run ${state.runs.size + 1}", { naming = false }) { Clock.saveRun(ctx, it); naming = false }
@@ -187,7 +186,7 @@ private fun Laps(ends: List<Long>, modifier: Modifier) = Column(modifier.fillMax
             val n = laps.size - i
             val mark = if (laps.size < 3) "" else if (lap == laps.min()) "fastest" else if (lap == laps.max()) "slowest" else ""
             val color = when (mark) { "fastest" -> c.primary; "slowest" -> c.error; else -> c.onSurface }
-            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (mark.isEmpty()) "$n" else "$n $mark", Modifier.weight(1f), color = color)
                 Text(Format.stopwatch(lap), Modifier.weight(1f), color = color, textAlign = TextAlign.End, style = Digits.copy(fontSize = 17.sp))
                 Text(Format.stopwatch(ends[n - 1]), Modifier.weight(1f), color = c.onSurfaceVariant, textAlign = TextAlign.End, style = Digits.copy(fontSize = 17.sp))

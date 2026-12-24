@@ -80,8 +80,9 @@ object Widgets {
         setOnClickPendingIntent(R.id.next, Notify.openApp(ctx, 0))
         setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java).putExtra("new", true).setData(Uri.parse("relay:new")), PendingIntent.FLAG_IMMUTABLE))
-        setTextViewText(R.id.all, if (s.paused) "Turn alarms on" else "All off")
-        setOnClickPendingIntent(R.id.all, Notify.action(ctx, "pauseAll"))
+        show(R.id.all, s.alarms.isNotEmpty())
+        setTextViewText(R.id.all, if (s.anyOn) "All off" else "All on")
+        setOnClickPendingIntent(R.id.all, Notify.action(ctx, "switchAll"))
         show(R.id.skip, s.armedAt != 0L)
         setOnClickPendingIntent(R.id.skip, Notify.action(ctx, "skipNext"))
 
@@ -90,12 +91,13 @@ object Widgets {
             val on = a.enabled && !s.paused
             items.addItem(a.id, views(ctx, R.layout.widget_alarm_row).apply {
                 setTextViewText(R.id.time, Format.times(ctx, a))
-                setTextViewText(R.id.detail, listOf(if (on) "" else "Off", a.label, if (a.series) Format.gap(a) else "", Format.repeat(a)).filter(String::isNotBlank).joinToString(" · "))
+                show(R.id.label, a.label.isNotBlank())
+                setTextViewText(R.id.label, a.label)
+                setTextViewText(R.id.detail, listOf(Format.repeat(a), if (a.series) Format.gap(a) else "").filter(String::isNotBlank).joinToString(", "))
                 setInt(R.id.card, "setBackgroundResource", if (on) R.drawable.row_on else R.drawable.row_off)
-                setColor(R.id.time, "setTextColor", if (on) R.color.ink else R.color.dim)
-                setColor(R.id.detail, "setTextColor", if (on) R.color.ink else R.color.dim)
-                setContentDescription(R.id.row, "${Format.times(ctx, a)}, ${if (on) "on" else "off"}. Tap to switch.")
-                setOnClickFillInIntent(R.id.row, Intent().putExtra("do", "toggle").putExtra("id", a.id))
+                listOf(R.id.time, R.id.label, R.id.detail).forEach { setColor(it, "setTextColor", if (on) R.color.ink else R.color.dim) }
+                setContentDescription(R.id.row, "${listOf(a.label, Format.times(ctx, a), Format.repeat(a)).filter(String::isNotBlank).joinToString(", ")}, ${if (on) "on" else "off"}. Tap to switch.")
+                setOnClickFillInIntent(R.id.row, Intent().putExtra("do", "switchRow").putExtra("id", a.id))
             })
         }
         setRemoteAdapter(R.id.list, items.build())

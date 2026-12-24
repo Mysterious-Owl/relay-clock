@@ -46,11 +46,19 @@ class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getLongExtra("id", 0)
         when (intent.getStringExtra("do") ?: intent.action) {
-            "toggle" -> Clock.toggle(ctx, id)
-            "pauseAll" -> Clock.setPaused(ctx, !Store.get(ctx).paused)
+            "switchRow" -> Clock.switchRow(ctx, id)
+            "switchAll" -> Clock.switchAll(ctx)
             "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else Clock.skipNext(ctx, it) } }
-            "skipAll" -> Store.get(ctx).let { s -> s.armedIds.forEach { Clock.stopRest(ctx, it, s.armedAt) } }
-            "upcomingDismissed" -> Clock.update(ctx) { it.copy(upcomingDismissed = id) }
+            "turnOff" -> {
+                val a = Store.get(ctx).alarms.firstOrNull { it.id == id } ?: return
+                Clock.setEnabled(ctx, setOf(id), false)
+                if (a.enabled) Notify.turnedOff(ctx, a) // a finished alarm that was only snoozed has nothing to turn back on
+            }
+            "turnOn" -> Clock.setEnabled(ctx, setOf(id), true)
+            "skipRing" -> Clock.skipNext(ctx, id)
+            "skipRest" -> next(ctx, id)?.let { Clock.stopRest(ctx, id, it) }
+            "unsnooze" -> Clock.cancelSnooze(ctx, id)
+            "upcomingDismissed" -> next(ctx, id)?.let { at -> Clock.update(ctx) { it.copy(upcomingDismissed = it.upcomingDismissed + (id to at)) } }
             "quickStart" -> quick(ctx) { it.copy(start = Math.floorMod(it.start + id.toInt(), 1440)) }
             "quickGap" -> quick(ctx) { it.copy(gap = (it.gap + id.toInt()).coerceIn(1, 60)) }
             "quickRings" -> quick(ctx) { it.copy(rings = (it.rings + id.toInt()).coerceIn(1, 30)) }
@@ -63,6 +71,10 @@ class ActionReceiver : BroadcastReceiver() {
             "swLap" -> if (Store.get(ctx).stopwatch.running) Clock.lap(ctx)
             "swReset" -> Clock.resetStopwatch(ctx)
         }
+    }
+
+    private fun next(ctx: Context, id: Long): Long? = Store.get(ctx).run {
+        alarms.firstOrNull { it.id == id }?.let { nextRing(it, System.currentTimeMillis(), ZoneId.systemDefault()) }
     }
 
     private fun quick(ctx: Context, f: (Quick) -> Quick) = Clock.update(ctx) { it.copy(quick = f(it.quick)) }

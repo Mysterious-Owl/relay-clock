@@ -1,4 +1,5 @@
+<!-- VS Code's "Dark 2026" theme, as in ui/Theme.kt -->
 <resources>
-    <color name="bg">#161A23</color><color name="ink">#F1F2F6</color><color name="dim">#9CA2B0</color>
-    <color name="chip">#262C39</color><color name="accent">#FF9A5C</color><color name="row_on">#4A2A19</color><color name="track">#454C5C</color>
+    <color name="bg">#191A1B</color><color name="ink">#EDEDED</color><color name="dim">#9A9B9C</color>
+    <color name="chip">#2C2D2E</color><color name="accent">#48A0C7</color><color name="row_on">#1F4556</color>
 </resources>

@@ -54,6 +54,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -163,12 +165,14 @@ private object KeepScroll : NestedScrollConnection {
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
 }
 
-/** A number chosen by sliding up and down. [large] is for a time, where the digits themselves are the display. */
+/** A number chosen by sliding up and down. [large] is for a time, where the digits themselves are the display.
+ * Only the edges of the numbers above and below show, unless it is [tall]. */
 @Composable
 fun NumberWheel(
-    label: String, value: Int, range: IntRange, modifier: Modifier = Modifier, large: Boolean = false, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit,
+    label: String, value: Int, range: IntRange, modifier: Modifier = Modifier, large: Boolean = false, tall: Boolean = false, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit,
 ) {
-    val rowHeight = if (large) 62.dp else 36.dp
+    val rowHeight = with(LocalDensity.current) { (if (tall) 36.sp else if (large) 50.sp else 26.sp).toDp() }
+    val height = if (tall) rowHeight * 3 else rowHeight * 1.7f
     val list = rememberLazyListState((value - range.first).coerceIn(0, range.last - range.first))
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -189,7 +193,7 @@ fun NumberWheel(
         }
     }
     Box(
-        modifier.width(104.dp).height(rowHeight * 3).clearAndSetSemantics {
+        modifier.width(104.dp).height(height).clipToBounds().clearAndSetSemantics {
             contentDescription = label
             stateDescription = shown(value)
             progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat(), (range.last - range.first - 1).coerceAtLeast(0))
@@ -197,16 +201,16 @@ fun NumberWheel(
         },
         contentAlignment = Alignment.Center,
     ) {
-        if (!large) Box(Modifier.fillMaxWidth().height(rowHeight).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer))
+        if (!large) Box(Modifier.fillMaxWidth().height(if (tall) rowHeight else rowHeight * 1.2f).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer))
         LazyColumn(
-            Modifier.fillMaxSize().nestedScroll(KeepScroll), list, contentPadding = PaddingValues(vertical = rowHeight),
+            Modifier.fillMaxSize().nestedScroll(KeepScroll), list, contentPadding = PaddingValues(vertical = (height - rowHeight) / 2),
             flingBehavior = rememberSnapFlingBehavior(list),
         ) {
             items(range.last - range.first + 1) { i ->
                 val on = range.first + i == centre
                 Box(Modifier.fillMaxWidth().height(rowHeight).clickable(null, null) { scope.launch { list.animateScrollToItem(i) } }, contentAlignment = Alignment.Center) {
                     Text(
-                        shown(range.first + i), style = Digits, fontSize = if (large) (if (on) 48.sp else 36.sp) else if (on) 20.sp else 16.sp, maxLines = 1,
+                        shown(range.first + i), style = Digits, fontSize = if (large) (if (on) 48.sp else 36.sp) else if (on) 20.sp else 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                         color = if (on) (if (large) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     )
                 }
@@ -217,7 +221,7 @@ fun NumberWheel(
 
 @Composable
 fun NumberRow(label: String, value: Int, range: IntRange, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         NumberWheel(label, value, range, shown = shown, set = set)
     }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
+import java.time.ZoneId
 
 /** Runs on elapsedRealtime so changing the clock cannot stretch it. [endWall] is for reboots and display. */
 data class CountTimer(
@@ -67,17 +68,26 @@ data class State(
     val bootCount: Int = 0,
     val settings: Settings = Settings(),
     val runs: List<Run> = emptyList(),
-    /** The ring whose upcoming notification was swiped away. */
-    val upcomingDismissed: Long = 0,
+    /** Upcoming notifications that were swiped away: alarm id to the ring it was for. */
+    val upcomingDismissed: Map<Long, Long> = emptyMap(),
     val quick: Quick = Quick(),
     val presets: List<Preset> = listOf(Preset(1, "Tea", 180_000), Preset(2, "Boil eggs", 600_000), Preset(3, "Nap", 1_200_000), Preset(4, "Focus", 1_500_000)),
-)
+) {
+    val anyOn get() = !paused && alarms.any { it.enabled }
+
+    /** When this alarm makes a sound next, counting a snooze. */
+    fun nextRing(a: Alarm, now: Long, zone: ZoneId): Long? =
+        if (paused) null else listOfNotNull(Schedule.next(a, now, zone), snoozes[a.id]?.takeIf { it > now }).minOrNull()
+}
 
 object Codec {
     private fun <T> JSONArray.list(f: (Int) -> T) = List(length(), f)
 
     private fun JSONArray.longs() = list { getLong(it) }
     private fun JSONArray.strings() = list { getString(it) }
+
+    private fun json(m: Map<Long, Long>) = JSONObject().apply { m.forEach { (k, v) -> put(k.toString(), v) } }
+    private fun JSONObject.longMap() = keys().asSequence().associate { it.toLong() to getLong(it) }
 
     private fun alarm(a: Alarm): JSONObject =
         JSONObject().put("id", a.id).put("series", a.series).put("start", a.start).put("end", a.end)
@@ -105,7 +115,7 @@ object Codec {
     fun encode(s: State): String = JSONObject().apply {
         put("alarms", JSONArray(s.alarms.map(::alarm)))
         put("paused", s.paused)
-        put("snoozes", JSONObject().apply { s.snoozes.forEach { (k, v) -> put(k.toString(), v) } })
+        put("snoozes", json(s.snoozes))
         put("timers", JSONArray(s.timers.map {
             JSONObject().put("id", it.id).put("total", it.totalMs).put("remain", it.remainMs)
                 .put("endE", it.endElapsed).put("endW", it.endWall).put("name", it.name)
@@ -114,7 +124,7 @@ object Codec {
             .put("startW", s.stopwatch.startWall).put("laps", JSONArray(s.stopwatch.laps)).put("began", s.stopwatch.began))
         put("cities", JSONArray(s.cities))
         put("armedAt", s.armedAt); put("armedIds", JSONArray(s.armedIds))
-        putOpt("lastSound", s.lastSound); put("boot", s.bootCount); put("dismissed", s.upcomingDismissed)
+        putOpt("lastSound", s.lastSound); put("boot", s.bootCount); put("hushed", json(s.upcomingDismissed))
         put("presets", JSONArray(s.presets.map { JSONObject().put("id", it.id).put("name", it.name).put("ms", it.ms) }))
         put("quick", JSONObject().put("start", s.quick.start).put("gap", s.quick.gap).put("rings", s.quick.rings))
         put("runs", JSONArray(s.runs.map {
@@ -132,7 +142,7 @@ object Codec {
         return State(
             alarms = o.getJSONArray("alarms").let { arr -> arr.list { alarm(arr.getJSONObject(it)) } },
             paused = o.getBoolean("paused"),
-            snoozes = o.getJSONObject("snoozes").let { j -> j.keys().asSequence().associate { it.toLong() to j.getLong(it) } },
+            snoozes = o.getJSONObject("snoozes").longMap(),
             timers = o.getJSONArray("timers").let { arr -> arr.list { i ->
                 arr.getJSONObject(i).run { CountTimer(getLong("id"), getLong("total"), getLong("remain"), getLong("endE"), getLong("endW"), optString("name")) }
             } },
@@ -146,7 +156,7 @@ object Codec {
             lastSound = if (o.has("lastSound")) o.getString("lastSound") else null,
             bootCount = o.getInt("boot"),
             // Everything below was added after 0.1, so it may be missing after an update.
-            upcomingDismissed = o.optLong("dismissed"),
+            upcomingDismissed = o.optJSONObject("hushed")?.longMap().orEmpty(),
             presets = o.optJSONArray("presets")?.let { arr -> arr.list { i -> arr.getJSONObject(i).run { Preset(getLong("id"), getString("name"), getLong("ms")) } } } ?: State().presets,
             quick = o.optJSONObject("quick")?.run { Quick(getInt("start"), getInt("gap"), getInt("rings")) } ?: Quick(),
             runs = o.optJSONArray("runs")?.let { arr -> arr.list { i ->

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import dev.relay.clock.core.*
 import dev.relay.clock.widget.ClockPicture
 import kotlinx.coroutines.Dispatchers
@@ -70,10 +71,10 @@ fun ClockStyleScreen(onBack: () -> Unit) {
                 if (picture != null) Image(picture.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val time = remember(now) { LocalDateTime.now() }
-                    Text(time.format(DateTimeFormatter.ofPattern("EEE, d MMM")), color = ink ?: c.onSurfaceVariant, fontSize = 15.sp)
+                    Text(time.format(DateTimeFormatter.ofPattern("EEE, d MMM")), color = ink ?: c.onSurfaceVariant, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
-                    Text(time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm:ss" else "h:mm:ss")), color = ink ?: c.onSurface, fontSize = 52.sp, lineHeight = 60.sp, style = Digits)
-                    Text(if (state.armedAt == 0L) "No alarms on" else "${Format.time(ctx, state.armedAt)} ${Format.dayOf(state.armedAt)}", color = ink ?: c.primary, fontSize = 14.sp)
+                    Text(time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm:ss" else "h:mm:ss")), color = ink ?: c.onSurface, fontSize = 52.sp, lineHeight = 60.sp, style = Digits, fontWeight = FontWeight.Bold)
+                    Text(if (state.armedAt == 0L) "No alarms on" else "${Format.time(ctx, state.armedAt)} ${Format.dayOf(state.armedAt)}", color = ink ?: c.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Card("Colour") {
@@ -115,11 +116,11 @@ fun QuickDialog(initial: Quick, onDismiss: () -> Unit, onSet: (Quick) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Gap", Modifier.padding(bottom = 4.dp))
-                        NumberWheel("Gap", q.gap, 1..60, shown = { "$it min" }) { q = q.copy(gap = it) }
+                        NumberWheel("Gap", q.gap, 1..60, tall = true, shown = { "$it min" }) { q = q.copy(gap = it) }
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Alarms", Modifier.padding(bottom = 4.dp))
-                        NumberWheel("Alarms", q.rings, 1..30) { q = q.copy(rings = it) }
+                        NumberWheel("Alarms", q.rings, 1..30, tall = true) { q = q.copy(rings = it) }
                     }
                 }
             }

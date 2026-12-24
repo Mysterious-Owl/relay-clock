@@ -34,7 +34,7 @@ object Clock {
         }
 
         if (!late) s = s.copy(
-            snoozes = s.snoozes.filterValues { it > now },
+            snoozes = s.snoozes.filterValues { it > now }, upcomingDismissed = s.upcomingDismissed.filterValues { it > now },
             alarms = s.alarms.map { if (it.enabled && Schedule.next(it, now, zone) == null) it.copy(enabled = false) else it }
                 .filterNot { it.id !in s.snoozes && it.id !in RingService.busy && Schedule.isOver(it, now, zone) },
         )
@@ -52,7 +52,8 @@ object Clock {
         // Not a wake-up: the notice waits until the phone is awake anyway, so it costs no battery.
         val lead = s.settings.upcomingMin * 60_000L
         val notice = fire(ctx, FireReceiver.UPCOMING)
-        if (lead > 0 && s.armedAt - now > lead) am.setExact(AlarmManager.RTC, s.armedAt - lead, notice) else am.cancel(notice)
+        val noticeAt = if (lead > 0) s.alarms.mapNotNull { a -> s.nextRing(a, now, zone)?.minus(lead) }.filter { it > now }.minOrNull() else null
+        if (noticeAt != null) am.setExact(AlarmManager.RTC, noticeAt, notice) else am.cancel(notice)
 
         val timerEnd = s.timers.filter { it.running }.minOfOrNull { it.endElapsed }
         val timerFire = fire(ctx, FireReceiver.TIMER)
@@ -139,6 +140,26 @@ object Clock {
             else if (it.enabled) it.copy(enabled = false)
             else Schedule.arm(it, System.currentTimeMillis(), ZoneId.systemDefault())
         })
+    }
+
+    /** A tap on the alarms widget. After "all off" it brings back only the alarm that was tapped. */
+    fun switchRow(ctx: Context, id: Long) {
+        if (!Store.get(ctx).paused) return toggle(ctx, id)
+        update(ctx) { s ->
+            s.copy(paused = false, alarms = s.alarms.map {
+                if (it.id == id) Schedule.arm(it, System.currentTimeMillis(), ZoneId.systemDefault()) else it.copy(enabled = false)
+            })
+        }
+    }
+
+    /** Off keeps which alarms were on, so on brings the same ones back. If none were, it switches on every alarm. */
+    fun switchAll(ctx: Context) {
+        if (Store.get(ctx).anyOn) return setPaused(ctx, true)
+        update(ctx) { s ->
+            s.copy(paused = false, alarms = if (s.alarms.any { it.enabled }) s.alarms else s.alarms.map {
+                Schedule.arm(it, System.currentTimeMillis(), ZoneId.systemDefault())
+            })
+        }
     }
 
     fun setPaused(ctx: Context, paused: Boolean) = update(ctx) { it.copy(paused = paused, snoozes = emptyMap()) }
