@@ -8,7 +8,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.random.Random
 
-enum class SoundMode { CHOSEN, PHONE_RINGTONE, RANDOM_ALARM, RANDOM_RINGTONE, RANDOM_ANY }
+enum class SoundMode { CHOSEN, PHONE_RINGTONE, RANDOM_ALARM, RANDOM_RINGTONE, RANDOM_SONG }
 
 /** One alarm. A series is a single alarm that rings many times between [start] and [end]. */
 data class Alarm(
@@ -30,7 +30,8 @@ data class Alarm(
     val onceDay: Long = 0,
     val label: String = "",
     val enabled: Boolean = true,
-    val sound: SoundMode = SoundMode.CHOSEN,
+    /** Never empty. With several, each ring picks one of them at random. */
+    val sounds: Set<SoundMode> = setOf(SoundMode.CHOSEN),
     val soundUri: String? = null,
     val vibrate: Boolean = true,
     val fadeIn: Boolean = true,

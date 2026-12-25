@@ -96,7 +96,7 @@ object Codec {
         JSONObject().put("id", a.id).put("series", a.series).put("start", a.start).put("end", a.end)
             .put("gapMin", a.gapMin).put("gapMax", a.gapMax).put("max", a.maxRings).put("byCount", a.byCount).put("temp", a.temporary)
             .put("days", JSONArray(a.days.map { it.value })).put("dates", JSONArray(a.dates.toList())).put("once", a.onceDay).put("label", a.label)
-            .put("on", a.enabled).put("sound", a.sound.name).putOpt("uri", a.soundUri)
+            .put("on", a.enabled).put("sounds", JSONArray(a.sounds.map { it.name })).putOpt("uri", a.soundUri)
             .put("vibrate", a.vibrate).put("fade", a.fadeIn).put("snooze", a.snoozeMin)
             .put("ring", a.ringMin).put("skip", a.skipUntil)
 
@@ -107,7 +107,7 @@ object Codec {
             gapMin = a.getInt("gapMin"), gapMax = a.getInt("gapMax"), maxRings = a.getInt("max"),
             days = days.list { DayOfWeek.of(days.getInt(it)) }.toSet(), dates = a.optJSONArray("dates")?.longs().orEmpty().toSet(),
             onceDay = a.getLong("once"), label = a.getString("label"), enabled = a.getBoolean("on"),
-            sound = SoundMode.valueOf(a.getString("sound")), soundUri = if (a.has("uri")) a.getString("uri") else null,
+            sounds = sounds(a), soundUri = if (a.has("uri")) a.getString("uri") else null,
             vibrate = a.getBoolean("vibrate"), fadeIn = a.getBoolean("fade"), snoozeMin = a.getInt("snooze"),
             ringMin = a.getInt("ring"), skipUntil = a.getLong("skip"), byCount = a.optBoolean("byCount"), temporary = a.optBoolean("temp"),
         )
@@ -123,6 +123,14 @@ object Codec {
             JSONObject().put("id", it.id).put("total", it.totalMs).put("remain", it.remainMs)
                 .put("endE", it.endElapsed).put("endW", it.endWall).put("name", it.name)
         }))
+    private fun sounds(a: JSONObject): Set<SoundMode> {
+        val several = a.optJSONArray("sounds")?.strings()
+        // Until 0.3 there was only one, and "any" meant the whole library.
+        if (several == null) return if (a.getString("sound") == "RANDOM_ANY") setOf(SoundMode.RANDOM_ALARM, SoundMode.RANDOM_RINGTONE, SoundMode.RANDOM_SONG)
+            else setOf(SoundMode.valueOf(a.getString("sound")))
+        return several.map(SoundMode::valueOf).toSet().ifEmpty { setOf(SoundMode.CHOSEN) }
+    }
+
         put("sw", JSONObject().put("acc", s.stopwatch.accumulated).put("startE", s.stopwatch.startElapsed)
             .put("startW", s.stopwatch.startWall).put("laps", JSONArray(s.stopwatch.laps)).put("began", s.stopwatch.began))
         put("cities", JSONArray(s.cities))

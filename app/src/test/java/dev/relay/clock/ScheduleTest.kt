@@ -1,6 +1,7 @@
 package dev.relay.clock
 
 import dev.relay.clock.core.*
+import dev.relay.clock.ring.Sounds
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.*
@@ -62,7 +63,7 @@ class ScheduleTest {
     }
     @Test fun `state survives saving and loading`() {
         val s = State(
-            alarms = listOf(series.copy(days = setOf(DayOfWeek.MONDAY), label = "Up \"now\"", soundUri = "content://x", sound = SoundMode.RANDOM_ANY)),
+            alarms = listOf(series.copy(days = setOf(DayOfWeek.MONDAY), label = "Up \"now\"", soundUri = "content://x", sounds = setOf(SoundMode.PHONE_RINGTONE, SoundMode.RANDOM_ALARM))),
             snoozes = mapOf(7L to 99L), timers = listOf(CountTimer(1, 2, 3, 4, 5)),
             stopwatch = Stopwatch(1, 2, 3, listOf(4, 5)), armedAt = 9, armedIds = listOf(7), lastSound = "a", bootCount = 2, paused = true)
         val full = s.copy(
@@ -72,6 +73,20 @@ class ScheduleTest {
         assertEquals(full, Codec.decode(Codec.encode(full)))
         assertEquals(s, Codec.decode(Codec.encode(s)))
         assertEquals(State(), Codec.decode(Codec.encode(State())))
+    }
+    @Test fun `mixed sounds give each source the same chance and never repeat`() {
+        val many = List(50) { "alarm$it" }
+        val random = kotlin.random.Random(1)
+        val first = List(2000) { Sounds.mixed(listOf(listOf("ringtone"), many), null, random).first() }
+        assertEquals(1000.0, first.count { it == "ringtone" }.toDouble(), 100.0)
+        repeat(200) { assertNotEquals("ringtone", Sounds.mixed(listOf(listOf("ringtone"), many), "ringtone", random).first()) }
+        assertEquals(listOf("only"), Sounds.mixed(listOf(listOf("only"), emptyList()), "only", random))
+        assertEquals(emptyList<String>(), Sounds.mixed(listOf(emptyList()), null, random))
+    }
+    @Test fun `the old library choice becomes its three parts`() {
+        val a = Alarm(1, onceDay = 5)
+        val old = Codec.encode(State(alarms = listOf(a))).replace("\"sounds\":[\"CHOSEN\"]", "\"sound\":\"RANDOM_ANY\"")
+        assertEquals(setOf(SoundMode.RANDOM_ALARM, SoundMode.RANDOM_RINGTONE, SoundMode.RANDOM_SONG), Codec.decode(old).alarms.single().sounds)
     }
     @Test fun `alarms saved by version 0_1 still load`() {
         val old = """{"alarms":[{"id":5,"series":true,"start":1140,"end":1290,"gapMin":15,"gapMax":15,"max":13,"days":[5,6],"once":0,"label":"Test","on":true,"sound":"CHOSEN","vibrate":true,"fade":false,"snooze":5,"ring":5,"skip":0}],"paused":false,"snoozes":{},"timers":[],"sw":{"acc":0,"startE":0,"startW":0,"laps":[]},"cities":["Asia/Tokyo"],"armedAt":9,"armedIds":[5],"boot":3}"""
