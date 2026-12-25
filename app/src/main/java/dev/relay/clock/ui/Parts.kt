@@ -1,5 +1,12 @@
 package dev.relay.clock.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.semantics.stateDescription
@@ -169,13 +176,14 @@ private object KeepScroll : NestedScrollConnection {
 }
 
 /** A number chosen by sliding up and down. [large] is for a time, where the digits themselves are the display.
- * Only the edges of the numbers above and below show, unless it is [tall]. */
+ * Only the edges of the numbers above and below show, and a tap opens [NumberDialog], unless it is [tall]. */
 @Composable
 fun NumberWheel(
     label: String, value: Int, range: IntRange, modifier: Modifier = Modifier, large: Boolean = false, tall: Boolean = false, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit,
 ) {
     val rowHeight = with(LocalDensity.current) { (if (tall) 36.sp else if (large) 50.sp else 26.sp).toDp() }
     val height = if (tall) rowHeight * 3 else rowHeight * 1.7f
+    var open by remember { mutableStateOf(false) }
     val list = rememberLazyListState((value - range.first).coerceIn(0, range.last - range.first))
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -201,7 +209,8 @@ fun NumberWheel(
             stateDescription = shown(value)
             progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat(), (range.last - range.first - 1).coerceAtLeast(0))
             setProgress { v -> send(v.roundToInt().coerceIn(range)); true }
-        },
+            if (!tall) onClick("Enter a value") { open = true; true }
+        }.then(if (tall) Modifier else Modifier.clickable(null, null) { open = true }),
         contentAlignment = Alignment.Center,
     ) {
         if (!large) Box(Modifier.fillMaxWidth().height(if (tall) rowHeight else rowHeight * 1.2f).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer))
@@ -211,7 +220,8 @@ fun NumberWheel(
         ) {
             items(range.last - range.first + 1) { i ->
                 val on = range.first + i == centre
-                Box(Modifier.fillMaxWidth().height(rowHeight).clickable(null, null) { scope.launch { list.animateScrollToItem(i) } }, contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(rowHeight)
+                    .then(if (tall) Modifier.clickable(null, null) { scope.launch { list.animateScrollToItem(i) } } else Modifier), contentAlignment = Alignment.Center) {
                     Text(
                         shown(range.first + i), style = Digits, fontSize = if (large) (if (on) 48.sp else 36.sp) else if (on) 20.sp else 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                         color = if (on) (if (large) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
@@ -220,6 +230,41 @@ fun NumberWheel(
             }
         }
     }
+    if (open) NumberDialog(label, value, range, shown, { open = false }) { open = false; send(it) }
+}
+
+/** The same number with more room: typed in, or chosen on a taller wheel. */
+@Composable
+private fun NumberDialog(label: String, initial: Int, range: IntRange, shown: (Int) -> String, onDismiss: () -> Unit, onDone: (Int) -> Unit) {
+    var value by remember { mutableIntStateOf(initial) }
+    var typed by remember { mutableStateOf("") } // only while the field is in use; empty means [value]
+    var typing by remember { mutableStateOf(false) }
+    val valid = typed.isEmpty() || typed.toIntOrNull() in range
+    AlertDialog(
+        onDismiss, title = { Text(label) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                val centred = LocalTextStyle.current.copy(fontSize = 22.sp, textAlign = TextAlign.Center)
+                OutlinedTextField(
+                    if (typing) typed else "$value",
+                    { text ->
+                        typed = text.filter(Char::isDigit).take(2)
+                        typed.toIntOrNull()?.takeIf { it in range }?.let { value = it }
+                    },
+                    Modifier.width(140.dp).onFocusChanged { typing = it.isFocused; typed = "" }.semantics { contentDescription = label },
+                    textStyle = centred, singleLine = true, isError = !valid, shape = RoundedCornerShape(16.dp),
+                    placeholder = { Text("$value", Modifier.fillMaxWidth(), style = centred) },
+                    supportingText = { Text("${range.first} to ${shown(range.last)}", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions { if (valid) onDone(value) },
+                )
+                Spacer(Modifier.height(12.dp))
+                NumberWheel(label, value, range, tall = true, shown = shown) { value = it; typed = "" }
+            }
+        },
+        confirmButton = { TextButton({ onDone(value) }, enabled = valid) { Text("OK") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

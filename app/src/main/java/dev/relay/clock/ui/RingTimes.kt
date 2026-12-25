@@ -22,16 +22,18 @@ import dev.relay.clock.core.Format
 
 /**
  * Every ring of a series on one line, drawn to scale, with its time written upwards below it.
- * When the times would overlap only some are written; the first and last always are. The count stands after the last ring.
+ * When the times would overlap only some are written; the first and last always are. After the last ring
+ * stands what the chosen ending doesn't say: the end time when [byCount], otherwise the number of rings.
  */
 @Composable
-fun RingTimes(rings: List<Long>, modifier: Modifier = Modifier) {
+fun RingTimes(rings: List<Long>, byCount: Boolean, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val measure = rememberTextMeasurer(cacheSize = 64)
     val small = MaterialTheme.typography.bodySmall.copy(color = c.onSurfaceVariant, fontSize = 12.sp, fontFeatureSettings = "tnum")
     val times = remember(rings, small) { rings.map { measure.measure(Format.time(ctx, it), small, softWrap = false) } }
-    val count = remember(rings.size, c) { measure.measure("${rings.size}", small.copy(color = c.primary, fontSize = 15.sp)) }
+    val end = if (byCount) Format.time(ctx, rings.last()) else "${rings.size}"
+    val result = remember(end, small, c) { measure.measure(end, small.copy(color = c.primary, fontSize = 15.sp), softWrap = false) }
     val textLength = with(LocalDensity.current) { times.maxOf { it.size.width }.toDp() }
     val tick = 18.dp
     Canvas(modifier.fillMaxWidth().height(tick + 6.dp + textLength).semantics {
@@ -39,7 +41,7 @@ fun RingTimes(rings: List<Long>, modifier: Modifier = Modifier) {
     }) {
         val thick = times[0].size.height.toFloat()
         val left = thick / 2
-        val right = size.width - count.size.width - 10.dp.toPx()
+        val right = size.width - result.size.width - 10.dp.toPx()
         val span = (rings.last() - rings.first()).coerceAtLeast(1).toFloat()
         val x = rings.map { if (rings.size == 1) left else left + (right - left) * ((it - rings.first()) / span) }
         val middle = tick.toPx() / 2
@@ -55,6 +57,6 @@ fun RingTimes(rings: List<Long>, modifier: Modifier = Modifier) {
                 rotate(-90f, pivot) { drawText(times[i], topLeft = pivot - Offset(times[i].size.width.toFloat(), thick / 2)) }
             }
         }
-        drawText(count, topLeft = Offset(x.last() + 10.dp.toPx(), middle - count.size.height / 2f))
+        drawText(result, topLeft = Offset(x.last() + 10.dp.toPx(), middle - result.size.height / 2f))
     }
 }

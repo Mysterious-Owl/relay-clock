@@ -57,6 +57,7 @@ object Widgets {
     }
 
     private fun clock(ctx: Context, s: State) = views(ctx, R.layout.widget_clock).apply {
+        show(R.id.next, s.armedAt != 0L)
         setTextViewText(R.id.next, nextText(ctx, s))
         setOnClickPendingIntent(android.R.id.background, Notify.openApp(ctx, 0))
         // The launcher reuses the old view, so every colour is set each time, including back to the theme's.

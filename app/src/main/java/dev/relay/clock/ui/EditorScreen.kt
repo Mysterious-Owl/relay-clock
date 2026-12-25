@@ -99,7 +99,7 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
                 }
                 if (a.series) {
                     val run = next?.let { Schedule.runContaining(armed, it, zone) }.orEmpty()
-                    if (run.isNotEmpty()) RingTimes(run, Modifier.padding(top = 14.dp))
+                    if (run.isNotEmpty()) RingTimes(run, a.byCount, Modifier.padding(top = 14.dp))
                 }
             }
             AnimatedVisibility(a.series) { Card { GapOptions(a) { a = it } } }

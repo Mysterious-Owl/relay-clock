@@ -71,10 +71,10 @@ fun ClockStyleScreen(onBack: () -> Unit) {
                 if (picture != null) Image(picture.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val time = remember(now) { LocalDateTime.now() }
-                    Text(time.format(DateTimeFormatter.ofPattern("EEE, d MMM")), color = ink ?: c.onSurfaceVariant, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Text(time.format(DateTimeFormatter.ofPattern("EEE, d MMM")).uppercase(), color = ink ?: c.onSurfaceVariant, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
-                    Text(time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm:ss" else "h:mm:ss")), color = ink ?: c.onSurface, fontSize = 47.sp, lineHeight = 54.sp, style = Digits, fontWeight = FontWeight.Bold)
-                    Text(if (state.armedAt == 0L) "No alarms on" else "${Format.time(ctx, state.armedAt)} ${Format.dayOf(state.armedAt)}", color = ink ?: c.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    Text(time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm:ss" else "h:mm:ss")), color = ink ?: c.onSurface, fontSize = 42.sp, lineHeight = 48.sp, style = Digits, fontWeight = FontWeight.Bold)
+                    if (state.armedAt != 0L) Text("${Format.time(ctx, state.armedAt)} ${Format.dayOf(state.armedAt)}", color = ink ?: c.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Card("Colour") {
