@@ -134,13 +134,6 @@ object Schedule {
         return t.toLocalDate().plusDays(if (t.hour < 6) 1 else 2).atStartOfDay(zone).toInstant().toEpochMilli() - 1
     }
 
-    /** Silences [a] up to [until]. One with nothing left after that is switched off, not deleted, so it can be used again. */
-    fun rest(a: Alarm, until: Long, now: Long, zone: ZoneId): Alarm {
-        if ((next(a, now, zone) ?: return a) > until) return a
-        val rested = a.copy(skipUntil = until)
-        return if (next(rested, now, zone) == null) a.copy(enabled = false) else rested
-    }
-
     /** Skips exactly one ring; everything after it still happens. */
     fun skipNext(a: Alarm, now: Long, zone: ZoneId): Alarm =
         next(a, now, zone)?.let { a.copy(skipUntil = it) } ?: a

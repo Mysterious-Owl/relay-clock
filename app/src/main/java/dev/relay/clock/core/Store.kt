@@ -55,8 +55,12 @@ data class Settings(
 
 data class State(
     val alarms: List<Alarm> = emptyList(),
-    /** Master switch: nothing rings while true. Timers are unaffected. */
+    /** "All off": alarms wait, still remembering that they were on. Timers are unaffected. */
     val paused: Boolean = false,
+    /** The last moment of "all off", or 0 when it lasts until switched back on. */
+    val pausedUntil: Long = 0,
+    /** Alarms added or switched on since "all off" began. They ring all the same. */
+    val awake: Set<Long> = emptySet(),
     val snoozes: Map<Long, Long> = emptyMap(),
     val timers: List<CountTimer> = emptyList(),
     val stopwatch: Stopwatch = Stopwatch(),
@@ -73,14 +77,33 @@ data class State(
     val quick: Quick = Quick(),
     val presets: List<Preset> = listOf(Preset(1, "Tea", 180_000), Preset(2, "Boil eggs", 600_000), Preset(3, "Nap", 1_200_000), Preset(4, "Focus", 1_500_000)),
 ) {
-    val anyOn get() = !paused && alarms.any { it.enabled }
+    fun isOff(a: Alarm) = paused && a.id !in awake
+    fun isOn(a: Alarm) = a.enabled && !isOff(a)
+    val anyOn get() = alarms.any(::isOn)
 
-    /** Ends "all off" from the widget without bringing back the alarms it silenced. */
-    fun unpaused() = if (!paused) this else copy(paused = false, alarms = alarms.map { it.copy(enabled = false) })
+    /** Alarms that "all off" silenced and that "turn back on" brings back. */
+    val waiting get() = alarms.filter { it.enabled && isOff(it) }
+
+    fun allOff(until: Long) = copy(paused = true, pausedUntil = until, awake = emptySet(), snoozes = emptyMap())
+    fun allBack() = copy(paused = false, pausedUntil = 0, awake = emptySet())
+
+    /** Lets these alarms ring although the others wait. */
+    fun wake(ids: Set<Long>) = if (paused) copy(awake = awake + ids) else this
+
+    /** Ends "all off" when its time is up or when nothing is waiting any more. */
+    fun settled(now: Long) = if (paused && (pausedUntil in 1..now || waiting.isEmpty())) allBack() else this
+
+    /** From when on this alarm may ring, or null while it is off without an end. */
+    private fun from(a: Alarm, now: Long) = if (!isOff(a)) now else if (pausedUntil > 0) maxOf(now, pausedUntil) else null
+
+    /** The next ring of its schedule, leaving out a snooze. */
+    fun nextPlanned(a: Alarm, now: Long, zone: ZoneId): Long? = from(a, now)?.let { Schedule.next(a, it, zone) }
 
     /** When this alarm makes a sound next, counting a snooze. */
-    fun nextRing(a: Alarm, now: Long, zone: ZoneId): Long? =
-        if (paused) null else listOfNotNull(Schedule.next(a, now, zone), snoozes[a.id]?.takeIf { it > now }).minOrNull()
+    fun nextRing(a: Alarm, now: Long, zone: ZoneId): Long? {
+        val from = from(a, now) ?: return null
+        return listOfNotNull(Schedule.next(a, from, zone), snoozes[a.id]?.takeIf { it > from }).minOrNull()
+    }
 }
 
 object Codec {
@@ -100,6 +123,14 @@ object Codec {
             .put("vibrate", a.vibrate).put("fade", a.fadeIn).put("snooze", a.snoozeMin)
             .put("ring", a.ringMin).put("skip", a.skipUntil)
 
+    private fun sounds(a: JSONObject): Set<SoundMode> {
+        val several = a.optJSONArray("sounds")?.strings()
+        // Until 0.3 there was only one, and "any" meant the whole library.
+        if (several == null) return if (a.getString("sound") == "RANDOM_ANY") setOf(SoundMode.RANDOM_ALARM, SoundMode.RANDOM_RINGTONE, SoundMode.RANDOM_SONG)
+            else setOf(SoundMode.valueOf(a.getString("sound")))
+        return several.map(SoundMode::valueOf).toSet().ifEmpty { setOf(SoundMode.CHOSEN) }
+    }
+
     private fun alarm(a: JSONObject): Alarm {
         val days = a.getJSONArray("days")
         val old = Alarm(
@@ -117,20 +148,12 @@ object Codec {
 
     fun encode(s: State): String = JSONObject().apply {
         put("alarms", JSONArray(s.alarms.map(::alarm)))
-        put("paused", s.paused)
+        put("paused", s.paused); put("pausedUntil", s.pausedUntil); put("awake", JSONArray(s.awake.toList()))
         put("snoozes", json(s.snoozes))
         put("timers", JSONArray(s.timers.map {
             JSONObject().put("id", it.id).put("total", it.totalMs).put("remain", it.remainMs)
                 .put("endE", it.endElapsed).put("endW", it.endWall).put("name", it.name)
         }))
-    private fun sounds(a: JSONObject): Set<SoundMode> {
-        val several = a.optJSONArray("sounds")?.strings()
-        // Until 0.3 there was only one, and "any" meant the whole library.
-        if (several == null) return if (a.getString("sound") == "RANDOM_ANY") setOf(SoundMode.RANDOM_ALARM, SoundMode.RANDOM_RINGTONE, SoundMode.RANDOM_SONG)
-            else setOf(SoundMode.valueOf(a.getString("sound")))
-        return several.map(SoundMode::valueOf).toSet().ifEmpty { setOf(SoundMode.CHOSEN) }
-    }
-
         put("sw", JSONObject().put("acc", s.stopwatch.accumulated).put("startE", s.stopwatch.startElapsed)
             .put("startW", s.stopwatch.startWall).put("laps", JSONArray(s.stopwatch.laps)).put("began", s.stopwatch.began))
         put("cities", JSONArray(s.cities))
@@ -167,6 +190,7 @@ object Codec {
             lastSound = if (o.has("lastSound")) o.getString("lastSound") else null,
             bootCount = o.getInt("boot"),
             // Everything below was added after 0.1, so it may be missing after an update.
+            pausedUntil = o.optLong("pausedUntil"), awake = o.optJSONArray("awake")?.longs().orEmpty().toSet(),
             upcomingDismissed = o.optJSONObject("hushed")?.longMap().orEmpty(),
             presets = o.optJSONArray("presets")?.let { arr -> arr.list { i -> arr.getJSONObject(i).run { Preset(getLong("id"), getString("name"), getLong("ms")) } } } ?: State().presets,
             quick = o.optJSONObject("quick")?.run { Quick(getInt("start"), getInt("gap"), getInt("rings")) } ?: Quick(),

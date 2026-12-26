@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private var editing by mutableStateOf<Alarm?>(null)
     private var page by mutableStateOf("") // "", settings, library, clock or history
 
+    private var askOff by mutableStateOf(false) // "turn off all alarms" is asking for how long
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -96,7 +97,7 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
             HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
                 when (i) {
-                    0 -> AlarmsScreen({ editing = it }, { editing = newAlarm() }, { page = "settings" })
+                    0 -> AlarmsScreen({ editing = it }, { editing = newAlarm() }, { page = "settings" }, askOff) { askOff = it }
                     1 -> WorldScreen()
                     2 -> StopwatchScreen { page = "history" }
                     else -> TimerScreen()
@@ -115,6 +116,7 @@ class MainActivity : ComponentActivity() {
             intent.getBooleanExtra("new", false) -> { tab = 0; page = ""; editing = newAlarm() }
             intent.hasExtra("tab") -> { tab = intent.getIntExtra("tab", 0).coerceIn(0, 3); page = ""; editing = null }
             !viaAlias -> Unit
+            intent.getBooleanExtra("allOff", false) -> { tab = 0; page = ""; editing = null; askOff = true }
             intent.action == AlarmClock.ACTION_SHOW_ALARMS -> tab = 0
             intent.action == AlarmClock.ACTION_SHOW_TIMERS -> tab = 3
             intent.action == AlarmClock.ACTION_SET_TIMER -> {

@@ -65,7 +65,7 @@ class ScheduleTest {
         val s = State(
             alarms = listOf(series.copy(days = setOf(DayOfWeek.MONDAY), label = "Up \"now\"", soundUri = "content://x", sounds = setOf(SoundMode.PHONE_RINGTONE, SoundMode.RANDOM_ALARM))),
             snoozes = mapOf(7L to 99L), timers = listOf(CountTimer(1, 2, 3, 4, 5)),
-            stopwatch = Stopwatch(1, 2, 3, listOf(4, 5)), armedAt = 9, armedIds = listOf(7), lastSound = "a", bootCount = 2, paused = true)
+            stopwatch = Stopwatch(1, 2, 3, listOf(4, 5)), armedAt = 9, armedIds = listOf(7), lastSound = "a", bootCount = 2, paused = true, pausedUntil = 6, awake = setOf(7L))
         val full = s.copy(
             alarms = s.alarms.map { it.copy(dates = setOf(20811L, 20815L), temporary = true) }, runs = listOf(Run(1, "5k", 2, 3, listOf(4L))), upcomingDismissed = mapOf(7L to 8L),
             settings = Settings(Alarm(0, vibrate = false), Settings.ALWAYS, Look.DARK, true, setOf("t"), listOf(Song("u", "n")), -5, true), quick = Quick(1, 2, 3), presets = listOf(Preset(1, "Tea", 2)),
@@ -123,19 +123,32 @@ class ScheduleTest {
     @Test fun `off for the day covers tomorrow too once it is past 6`() {
         assertEquals(at(25, 0, 0) - 1, Schedule.dayOffEnd(at(24, 5, 59), zone))
         assertEquals(at(26, 0, 0) - 1, Schedule.dayOffEnd(at(24, 6, 0), zone))
+    }
+    @Test fun `all off for a while rings again afterwards and ends by itself`() {
         val now = at(24, 12, 0); val until = Schedule.dayOffEnd(now, zone)
         val daily = Alarm(1, start = 420, days = DayOfWeek.entries.toSet())
-        assertEquals(at(26, 7, 0), Schedule.next(Schedule.rest(daily, until, now, zone), now, zone))
-        val once = Schedule.arm(Alarm(2, start = 420, temporary = true), now, zone)
-        val off = Schedule.rest(once, until, now, zone)
-        assertFalse(off.enabled); assertFalse(Schedule.isOver(off, now, zone))
-        val later = Alarm(3, start = 420, dates = setOf(LocalDate.of(2026, 12, 30).toEpochDay()))
-        assertEquals(later, Schedule.rest(later, until, now, zone))
+        val later = Alarm(2, start = 420, dates = setOf(LocalDate.of(2026, 12, 30).toEpochDay()))
+        val s = State(alarms = listOf(daily, later), snoozes = mapOf(1L to at(24, 12, 5))).allOff(until)
+        assertFalse(s.anyOn); assertEquals(2, s.waiting.size)
+        assertEquals(listOf(at(26, 7, 0), at(30, 7, 0)), s.alarms.map { s.nextRing(it, now, zone) })
+        assertEquals(s, s.settled(until - 1))
+        assertEquals(s.copy(paused = false, pausedUntil = 0), s.settled(until))
     }
-    @Test fun `ending all off from the widget does not bring the others back`() {
-        val s = State(alarms = listOf(Alarm(1), Alarm(2)))
-        assertEquals(s, s.unpaused())
-        assertFalse(s.copy(paused = true).unpaused().anyOn)
+    @Test fun `turning back on restores exactly the alarms that were on`() {
+        val on = Alarm(1, start = 420, days = DayOfWeek.entries.toSet()); val off = on.copy(id = 2, enabled = false)
+        val before = State(alarms = listOf(on, off))
+        val s = before.allOff(0).settled(at(24, 12, 0))
+        assertTrue(s.paused); assertNull(s.nextRing(on, at(24, 12, 0), zone)); assertEquals(listOf(on), s.waiting)
+        assertEquals(before, s.allBack())
+        assertFalse(State(alarms = listOf(off)).allOff(0).settled(1).paused) // nothing to bring back
+    }
+    @Test fun `an alarm added while all are off rings and the others still wait`() {
+        val old = Alarm(1, start = 420, days = DayOfWeek.entries.toSet()); val new = old.copy(id = 2, start = 480)
+        val s = State(alarms = listOf(old)).allOff(0).wake(setOf(2)).let { it.copy(alarms = it.alarms + new) }.settled(at(24, 12, 0))
+        assertTrue(s.isOn(new)); assertFalse(s.isOn(old)); assertEquals(listOf(old), s.waiting)
+        assertEquals(listOf(null, at(25, 8, 0)), s.alarms.map { s.nextRing(it, at(24, 12, 0), zone) })
+        assertFalse(s.wake(setOf(1)).settled(at(24, 12, 0)).paused) // all switched on one by one
+        assertEquals(setOf<Long>(), State().wake(setOf(1)).awake)
     }
     @Test fun `chosen dates ring on those days only and past ones are dropped`() {
         val days = setOf(24, 27, 30).map { LocalDate.of(2026, 12, it).toEpochDay() }.toSet()

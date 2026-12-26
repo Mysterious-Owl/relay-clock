@@ -22,11 +22,11 @@ object Clock {
     fun update(ctx: Context, change: (State) -> State = { it }) {
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        var s = rebase(ctx, change(Store.get(ctx)), now)
+        var s = rebase(ctx, change(Store.get(ctx)), now).settled(now)
 
         // A ring that came due but was never delivered (phone was off, or this update raced it).
-        val overdue = if (s.armedAt in 1..now && !s.paused) s.armedIds.filter { id ->
-            id in s.snoozes || s.alarms.any { it.id == id && it.enabled && it.skipUntil < s.armedAt }
+        val overdue = if (s.armedAt in 1..now) s.armedIds.filter { id ->
+            s.alarms.any { it.id == id && !s.isOff(it) && (id in s.snoozes || it.enabled && it.skipUntil < s.armedAt) }
         } else emptyList()
         val late = overdue.isNotEmpty() && now - s.armedAt < LATE_LIMIT
         if (overdue.isNotEmpty() && !late) {
@@ -37,7 +37,7 @@ object Clock {
             snoozes = s.snoozes.filterValues { it > now }, upcomingDismissed = s.upcomingDismissed.filterValues { it > now },
             alarms = s.alarms.map { if (it.enabled && Schedule.next(it, now, zone) == null) it.copy(enabled = false) else it }
                 .filterNot { it.id !in s.snoozes && it.id !in RingService.busy && Schedule.isOver(it, now, zone) },
-        )
+        ).settled(now)
 
         val am = ctx.getSystemService(AlarmManager::class.java)
         s = if (late) {
@@ -52,7 +52,9 @@ object Clock {
         // Not a wake-up: the notice waits until the phone is awake anyway, so it costs no battery.
         val lead = s.settings.upcomingMin * 60_000L
         val notice = fire(ctx, FireReceiver.UPCOMING)
-        val noticeAt = if (lead > 0) s.alarms.mapNotNull { a -> s.nextRing(a, now, zone)?.minus(lead) }.filter { it > now }.minOrNull() else null
+        val notices = if (lead > 0) s.alarms.mapNotNull { a -> s.nextRing(a, now, zone)?.minus(lead) } else emptyList()
+        // Also when "all off" ends, so that the widgets stop saying it.
+        val noticeAt = (notices + listOfNotNull(s.pausedUntil.takeIf { it > 0 }?.plus(1))).filter { it > now }.minOrNull()
         if (noticeAt != null) am.setExact(AlarmManager.RTC, noticeAt, notice) else am.cancel(notice)
 
         val timerEnd = s.timers.filter { it.running }.minOfOrNull { it.endElapsed }
@@ -67,11 +69,10 @@ object Clock {
     }
 
     fun nextRing(s: State, now: Long, zone: ZoneId): Long? =
-        if (s.paused) null
-        else (s.alarms.mapNotNull { Schedule.next(it, now, zone) } + s.snoozes.values.filter { it > now }).minOrNull()
+        s.alarms.mapNotNull { s.nextRing(it, now, zone) }.minOrNull()
 
     private fun idsAt(s: State, at: Long, now: Long, zone: ZoneId) =
-        s.alarms.filter { Schedule.next(it, now, zone) == at || s.snoozes[it.id] == at }.map { it.id }
+        s.alarms.filter { s.nextRing(it, now, zone) == at }.map { it.id }
 
     private fun setAlarm(ctx: Context, am: AlarmManager, at: Long) {
         val show = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -102,7 +103,7 @@ object Clock {
         update(ctx) { s -> s.copy(alarms = s.alarms.map { if (it.id == id) f(it) else it }) }
 
     fun save(ctx: Context, a: Alarm) = update(ctx) { old ->
-        val s = old.unpaused()
+        val s = old.wake(setOf(a.id))
         val armed = Schedule.arm(if (a.days.isEmpty() && a.dates.isEmpty()) a else a.copy(temporary = false), System.currentTimeMillis(), ZoneId.systemDefault())
         s.copy(
             alarms = (s.alarms.filter { it.id != a.id } + armed).sortedWith(compareBy({ it.start }, { it.id })),
@@ -115,7 +116,7 @@ object Clock {
         val now = System.currentTimeMillis()
         val new = Schedule.quick(q, Store.get(ctx).settings.defaults, now, now, ZoneId.systemDefault())
         update(ctx) { old ->
-            val s = old.unpaused()
+            val s = old.wake(setOf(new.id))
             val rest = s.alarms.filterNot { it.temporary && it.copy(id = new.id, enabled = true, skipUntil = 0) == new }
             s.copy(alarms = (rest + new).sortedWith(compareBy({ it.start }, { it.id })), quick = q)
         }
@@ -126,49 +127,36 @@ object Clock {
         update(ctx) { s -> s.copy(alarms = s.alarms.filter { it.id !in ids }, snoozes = s.snoozes - ids) }
 
     fun setEnabled(ctx: Context, ids: Set<Long>, on: Boolean) = update(ctx) { old ->
-        val s = if (on) old.unpaused() else old
+        val s = if (on) old.wake(ids) else old.copy(awake = old.awake - ids)
         val now = System.currentTimeMillis()
         s.copy(snoozes = s.snoozes - ids, alarms = s.alarms.map {
             if (it.id !in ids || it.enabled == on) it
-            else if (on) Schedule.arm(it, now, ZoneId.systemDefault()) else it.copy(enabled = false)
+            else if (on) Schedule.arm(it, now, ZoneId.systemDefault()) else it.copy(enabled = false, skipUntil = 0)
         })
     }
 
     fun settings(ctx: Context, change: (Settings) -> Settings) =
         update(ctx) { it.copy(settings = change(it.settings)) }
 
-    fun toggle(ctx: Context, id: Long) = update(ctx) { old ->
-        val s = old.unpaused()
-        s.copy(snoozes = s.snoozes - id, alarms = s.alarms.map {
-            if (it.id != id) it
-            else if (it.enabled) it.copy(enabled = false)
-            else Schedule.arm(it, System.currentTimeMillis(), ZoneId.systemDefault())
-        })
+    fun toggle(ctx: Context, id: Long) {
+        val s = Store.get(ctx)
+        setEnabled(ctx, setOf(id), !s.isOn(s.alarms.firstOrNull { it.id == id } ?: return))
     }
 
-    /** Silences every alarm up to [until]. */
-    fun restAll(ctx: Context, until: Long) = update(ctx) { s ->
-        s.copy(snoozes = s.snoozes.filterValues { it > until }, alarms = s.alarms.map { Schedule.rest(it, until, System.currentTimeMillis(), ZoneId.systemDefault()) })
+    /** Silences every alarm up to [until], or until [allOn] when that is 0. Which ones were on is kept. */
+    fun allOff(ctx: Context, until: Long) = update(ctx) { it.allOff(until) }
+
+    /** Brings back the alarms that [allOff] silenced. If every alarm is off for good, it switches them all on. */
+    fun allOn(ctx: Context) = update(ctx) { s ->
+        if (s.paused || s.anyOn) s.allBack()
+        else s.copy(alarms = s.alarms.map { Schedule.arm(it, System.currentTimeMillis(), ZoneId.systemDefault()) })
     }
-
-    fun allOff(ctx: Context) = update(ctx) { s -> s.copy(snoozes = emptyMap(), alarms = s.alarms.map { it.copy(enabled = false) }) }
-
-    /** Off keeps which alarms were on, so on brings the same ones back. If none were, it switches on every alarm. */
-    fun switchAll(ctx: Context) {
-        if (Store.get(ctx).anyOn) return setPaused(ctx, true)
-        update(ctx) { s ->
-            s.copy(paused = false, alarms = if (s.alarms.any { it.enabled }) s.alarms else s.alarms.map {
-                Schedule.arm(it, System.currentTimeMillis(), ZoneId.systemDefault())
-            })
-        }
-    }
-
-    fun setPaused(ctx: Context, paused: Boolean) = update(ctx) { it.copy(paused = paused, snoozes = emptyMap()) }
 
     fun skipNext(ctx: Context, id: Long) =
         editAlarm(ctx, id) { Schedule.skipNext(it, System.currentTimeMillis(), ZoneId.systemDefault()) }
 
-    fun undoSkip(ctx: Context, id: Long) = editAlarm(ctx, id) { it.copy(skipUntil = 0) }
+    /** Skipping the only rings an alarm has left switches it off, so this switches it on again. */
+    fun undoSkip(ctx: Context, id: Long) = editAlarm(ctx, id) { it.copy(skipUntil = 0, enabled = true) }
 
     fun cancelSnooze(ctx: Context, id: Long) = update(ctx) { it.copy(snoozes = it.snoozes - id) }
 

@@ -51,7 +51,7 @@ object Widgets {
     private fun RemoteViews.show(id: Int, on: Boolean) = setViewVisibility(id, if (on) View.VISIBLE else View.GONE)
 
     private fun nextText(ctx: Context, s: State) = when {
-        s.paused -> "All alarms off"
+        s.waiting.isNotEmpty() && !s.anyOn -> if (s.pausedUntil > 0) "Off until ${Format.dayOf(s.pausedUntil + 1)}" else "All alarms off"
         s.armedAt == 0L -> "No alarms on"
         else -> "${Format.time(ctx, s.armedAt)} ${Format.dayOf(s.armedAt)}"
     }
@@ -82,15 +82,18 @@ object Widgets {
         setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java).putExtra("new", true).setData(Uri.parse("relay:new")), PendingIntent.FLAG_IMMUTABLE))
         show(R.id.all, s.alarms.isNotEmpty())
-        setImageViewResource(R.id.all, if (s.anyOn) R.drawable.ic_all_off else R.drawable.ic_all_on)
-        setContentDescription(R.id.all, if (s.anyOn) "Turn all off" else "Turn all on")
-        setOnClickPendingIntent(R.id.all, Notify.action(ctx, "switchAll"))
-        show(R.id.skip, s.armedAt != 0L)
+        // Off asks for how long, in the app. Back on is safe, so it happens right here.
+        val off = s.anyOn && s.waiting.isEmpty()
+        setImageViewResource(R.id.all, if (off) R.drawable.ic_all_off else R.drawable.ic_all_on)
+        setContentDescription(R.id.all, if (off) "Turn all off" else if (s.waiting.isNotEmpty()) "Turn back on" else "Turn all on")
+        setOnClickPendingIntent(R.id.all, if (!off) Notify.action(ctx, "allOn") else PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java).putExtra("allOff", true).setData(Uri.parse("relay:allOff")), PendingIntent.FLAG_IMMUTABLE))
+        show(R.id.skip, s.armedAt != 0L && s.anyOn)
         setOnClickPendingIntent(R.id.skip, Notify.action(ctx, "skipNext"))
 
         val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
         s.alarms.forEach { a ->
-            val on = a.enabled && !s.paused
+            val on = s.isOn(a)
             items.addItem(a.id, views(ctx, R.layout.widget_alarm_row).apply {
                 setTextViewText(R.id.time, Format.times(ctx, a))
                 show(R.id.label, a.label.isNotBlank())

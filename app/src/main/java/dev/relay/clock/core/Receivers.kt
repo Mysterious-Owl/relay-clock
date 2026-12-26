@@ -47,8 +47,8 @@ class ActionReceiver : BroadcastReceiver() {
         val id = intent.getLongExtra("id", 0)
         when (intent.getStringExtra("do") ?: intent.action) {
             "toggle" -> Clock.toggle(ctx, id)
-            "switchAll" -> Clock.switchAll(ctx)
-            "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else Clock.skipNext(ctx, it) } }
+            "allOn" -> Clock.allOn(ctx)
+            "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else skip(ctx, it, rest = false) } }
             "turnOff" -> {
                 val a = Store.get(ctx).alarms.firstOrNull { it.id == id } ?: return
                 Clock.setEnabled(ctx, setOf(id), false)
