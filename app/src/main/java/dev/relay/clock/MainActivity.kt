@@ -2,6 +2,7 @@ package dev.relay.clock
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import android.provider.AlarmClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.relay.clock.core.Alarm
 import dev.relay.clock.core.Clock
+import dev.relay.clock.core.Format
 import dev.relay.clock.core.Store
 import dev.relay.clock.ui.*
 import kotlinx.coroutines.flow.drop
@@ -37,9 +39,9 @@ private data class Screen(val page: String, val alarm: Alarm?) {
 class MainActivity : ComponentActivity() {
     private var tab by mutableIntStateOf(0)
     private var editing by mutableStateOf<Alarm?>(null)
+    private var askOff by mutableStateOf(false) // "turn off all alarms" is asking for how long
     private var page by mutableStateOf("") // "", settings, library, clock or history
 
-    private var askOff by mutableStateOf(false) // "turn off all alarms" is asking for how long
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -114,9 +116,9 @@ class MainActivity : ComponentActivity() {
         val viaAlias = intent.component?.className?.endsWith("AlarmIntents") == true
         when {
             intent.getBooleanExtra("new", false) -> { tab = 0; page = ""; editing = newAlarm() }
+            intent.getBooleanExtra("allOff", false) -> { tab = 0; page = ""; editing = null; askOff = true }
             intent.hasExtra("tab") -> { tab = intent.getIntExtra("tab", 0).coerceIn(0, 3); page = ""; editing = null }
             !viaAlias -> Unit
-            intent.getBooleanExtra("allOff", false) -> { tab = 0; page = ""; editing = null; askOff = true }
             intent.action == AlarmClock.ACTION_SHOW_ALARMS -> tab = 0
             intent.action == AlarmClock.ACTION_SHOW_TIMERS -> tab = 3
             intent.action == AlarmClock.ACTION_SET_TIMER -> {
@@ -134,7 +136,10 @@ class MainActivity : ComponentActivity() {
                 val a = newAlarm().copy(days = days, label = intent.getStringExtra(AlarmClock.EXTRA_MESSAGE).orEmpty().take(60))
                 if (hour !in 0..23 || minute !in 0..59) editing = a
                 else a.copy(start = hour * 60 + minute).let {
-                    if (intent.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI, false)) Clock.save(this, it) else editing = it
+                    if (intent.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI, false)) {
+                        Clock.save(this, it) // for another app, so say what it did
+                        Toast.makeText(this, "Alarm added: ${Format.times(this, it)}, ${Format.repeat(it)}", Toast.LENGTH_LONG).show()
+                    } else editing = it
                 }
             }
         }

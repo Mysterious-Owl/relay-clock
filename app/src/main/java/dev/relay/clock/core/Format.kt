@@ -47,31 +47,43 @@ object Format {
         else -> days.sorted().joinToString(" ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
     }
 
-    /** When an alarm repeats: "Once", "Weekdays", "25 Dec, 1 Jan". */
-    fun repeat(a: Alarm): String {
-        if (a.dates.isEmpty()) return days(a.days)
-        val fmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-        val shown = a.dates.sorted().take(3).joinToString(", ") { LocalDate.ofEpochDay(it).format(fmt) }
-        return if (a.dates.size > 3) "$shown and ${a.dates.size - 3} more" else shown
-    }
+    /** When an alarm repeats: "Once", "Weekdays", "3 dates". The calendar shows which. */
+    fun repeat(a: Alarm): String = if (a.dates.isEmpty()) days(a.days) else count(a.dates.size, "date")
 
     fun dateTime(ctx: Context, ms: Long): String =
         DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.getDefault()).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())) + ", " + time(ctx, ms)
 
+    /** "today", "tomorrow", "Monday", and a date only when it is a week or more away. */
     fun dayOf(ms: Long): String {
         val d = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
         return when (d.toEpochDay() - LocalDate.now().toEpochDay()) {
             0L -> "today"
             1L -> "tomorrow"
+            in 2L..6L -> d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
             else -> d.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
         }
     }
 
+    /** The same inside a sentence: "today", "tomorrow", "on Monday". */
+    fun onDay(ms: Long): String = dayOf(ms).let { if (it == "today" || it == "tomorrow") it else "on $it" }
+
     fun times(ctx: Context, a: Alarm): String =
         if (!a.series) minutes(ctx, a.start)
-        else if (!a.byCount) "${minutes(ctx, a.start)} – ${minutes(ctx, a.end)}"
-        else if (a.gapMin == a.gapMax) "${minutes(ctx, a.start)} – ${minutes(ctx, (a.start + Schedule.offsets(a, 0).last()) % 1440)}"
+        else if (!a.byCount) span(ctx, a.start, a.end)
+        else if (a.gapMin == a.gapMax) span(ctx, a.start, (a.start + Schedule.offsets(a, 0).last()) % 1440)
         else "From ${minutes(ctx, a.start)}" // random gaps end at a different time each day
+
+    /** "5:00 – 8:00 AM", with both halves of the day only when they differ. */
+    private fun span(ctx: Context, from: Int, to: Int): String {
+        val short = if (!DateFormat.is24HourFormat(ctx) && from / 720 == to / 720) short(ctx, from) else minutes(ctx, from)
+        return "$short – ${minutes(ctx, to)}"
+    }
+
+    /** The time without AM or PM. */
+    private fun short(ctx: Context, m: Int): String =
+        LocalTime.of(m / 60, m % 60).format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm", Locale.getDefault()))
+    fun short(ctx: Context, ms: Long): String =
+        Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).let { short(ctx, it.hour * 60 + it.minute) }
 
     fun gap(a: Alarm): String = if (a.gapMin == a.gapMax) "every ${a.gapMin} min" else "every ${a.gapMin}–${a.gapMax} min"
 }

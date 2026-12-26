@@ -51,12 +51,14 @@ class ActionReceiver : BroadcastReceiver() {
             "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else skip(ctx, it, rest = false) } }
             "turnOff" -> {
                 val a = Store.get(ctx).alarms.firstOrNull { it.id == id } ?: return
+                val at = next(ctx, id)
                 Clock.setEnabled(ctx, setOf(id), false)
-                if (a.enabled) Notify.turnedOff(ctx, a) // a finished alarm that was only snoozed has nothing to turn back on
+                if (a.enabled) Notify.turnedOff(ctx, a, at) // a finished alarm that was only snoozed has nothing to turn back on
             }
             "turnOn" -> Clock.setEnabled(ctx, setOf(id), true)
-            "skipRing" -> Clock.skipNext(ctx, id)
-            "skipRest" -> next(ctx, id)?.let { Clock.stopRest(ctx, id, it) }
+            "skipRing" -> skip(ctx, id, rest = false)
+            "skipRest" -> skip(ctx, id, rest = true)
+            "undoSkip" -> Clock.undoSkip(ctx, id)
             "unsnooze" -> Clock.cancelSnooze(ctx, id)
             "upcomingDismissed" -> next(ctx, id)?.let { at -> Clock.update(ctx) { it.copy(upcomingDismissed = it.upcomingDismissed + (id to at)) } }
             "quickStart" -> quick(ctx) { it.copy(start = Math.floorMod(it.start + id.toInt(), 1440)) }
@@ -71,6 +73,13 @@ class ActionReceiver : BroadcastReceiver() {
             "swLap" -> if (Store.get(ctx).stopwatch.running) Clock.lap(ctx)
             "swReset" -> Clock.resetStopwatch(ctx)
         }
+    }
+
+    /** Skips one ring or the [rest] of the run, and offers to undo it. */
+    private fun skip(ctx: Context, id: Long, rest: Boolean) {
+        val at = next(ctx, id) ?: return
+        if (rest) Clock.stopRest(ctx, id, at) else Clock.skipNext(ctx, id)
+        Store.get(ctx).alarms.firstOrNull { it.id == id }?.let { Notify.skipped(ctx, it) }
     }
 
     private fun next(ctx: Context, id: Long): Long? = Store.get(ctx).run {
