@@ -5,12 +5,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.relay.clock.R
 import dev.relay.clock.core.Look
 import dev.relay.clock.core.State
 import dev.relay.clock.core.Store
@@ -34,8 +39,28 @@ private val Light = lightColorScheme(
     outline = Color(0xFF8A8F9C), outlineVariant = Color(0xFFDADDE5),
 )
 
-/** Clock digits: light weight, fixed width so they do not jitter. */
-val Digits = TextStyle(fontWeight = FontWeight.Light, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp)
+/** One file holds every weight. */
+@OptIn(ExperimentalTextApi::class)
+val Figtree = FontFamily(listOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+    Font(R.font.figtree, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+})
+
+private val Type = Typography().run {
+    fun TextStyle.fig(weight: FontWeight? = fontWeight) = copy(fontFamily = Figtree, letterSpacing = 0.sp, fontWeight = weight)
+    copy(
+        displayLarge = displayLarge.fig(), displayMedium = displayMedium.fig(), displaySmall = displaySmall.fig(),
+        headlineLarge = headlineLarge.fig(), headlineMedium = headlineMedium.fig(), headlineSmall = headlineSmall.fig(),
+        titleLarge = titleLarge.fig(), titleMedium = titleMedium.fig(FontWeight.SemiBold), titleSmall = titleSmall.fig(FontWeight.SemiBold),
+        bodyLarge = bodyLarge.fig(), bodyMedium = bodyMedium.fig(), bodySmall = bodySmall.fig(),
+        labelLarge = labelLarge.fig(FontWeight.SemiBold), labelMedium = labelMedium.fig(FontWeight.SemiBold), labelSmall = labelSmall.fig(FontWeight.SemiBold),
+    )
+}
+
+/** Clock digits: light weight. */
+val Digits = TextStyle(fontFamily = Figtree, fontWeight = FontWeight.Light, letterSpacing = (-0.5).sp)
+
+/** For digits that run or slide: fixed width, so they do not jitter. */
+val Ticking = Digits.copy(fontFeatureSettings = "tnum")
 
 @Composable
 fun AppTheme(dark: Boolean = darkChosen(), wallpaper: Boolean = false, content: @Composable () -> Unit) {
@@ -46,7 +71,7 @@ fun AppTheme(dark: Boolean = darkChosen(), wallpaper: Boolean = false, content: 
             wallpaper -> dynamicLightColorScheme(ctx)
             dark -> Dark
             else -> Light
-        }, content = content,
+        }, typography = Type, content = content,
     )
 }
 
