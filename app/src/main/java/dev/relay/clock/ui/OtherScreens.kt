@@ -151,8 +151,8 @@ fun StopwatchScreen(onHistory: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = tabBarSpace()), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth()) {
             StopwatchFace(total, 260.dp, Modifier.align(Alignment.Center)) {
-                Text(Format.stopwatch(total), fontSize = if (total < 3_600_000) 50.sp else 42.sp, lineHeight = 58.sp, maxLines = 1, style = Digits)
-                Text(if (sw.laps.isEmpty()) " " else Format.stopwatch(total - sw.laps.last()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = Digits.copy(fontSize = 17.sp))
+                Text(Format.stopwatch(total), fontSize = if (total < 3_600_000) 50.sp else 42.sp, lineHeight = 58.sp, maxLines = 1, style = Ticking)
+                Text(if (sw.laps.isEmpty()) " " else Format.stopwatch(total - sw.laps.last()), color = MaterialTheme.colorScheme.onSurfaceVariant, style = Ticking.copy(fontSize = 17.sp))
             }
             FilledTonalIconButton(onHistory, Modifier.align(Alignment.TopEnd)) { Icon(Icons.Outlined.History, "Stopwatch history") }
         }
@@ -187,8 +187,8 @@ private fun Laps(ends: List<Long>, modifier: Modifier) = Column(modifier.fillMax
             val color = when (mark) { "fastest" -> c.primary; "slowest" -> c.error; else -> c.onSurface }
             Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (mark.isEmpty()) "$n" else "$n $mark", Modifier.weight(1f), color = color)
-                Text(Format.stopwatch(lap), Modifier.weight(1f), color = color, textAlign = TextAlign.End, style = Digits.copy(fontSize = 17.sp))
-                Text(Format.stopwatch(ends[n - 1]), Modifier.weight(1f), color = c.onSurfaceVariant, textAlign = TextAlign.End, style = Digits.copy(fontSize = 17.sp))
+                Text(Format.stopwatch(lap), Modifier.weight(1f), color = color, textAlign = TextAlign.End, style = Ticking.copy(fontSize = 17.sp))
+                Text(Format.stopwatch(ends[n - 1]), Modifier.weight(1f), color = c.onSurfaceVariant, textAlign = TextAlign.End, style = Ticking.copy(fontSize = 17.sp))
             }
         }
     }
@@ -217,13 +217,13 @@ fun HistoryScreen(onBack: () -> Unit) {
                                 Text(Format.dateTime(ctx, run.began) + if (run.laps.isEmpty()) "" else ", " + Format.count(run.laps.size, "lap"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             }
-                            Text(Format.stopwatch(run.totalMs), fontSize = 22.sp, style = Digits)
+                            Text(Format.stopwatch(run.totalMs), fontSize = 22.sp, style = Ticking)
                         }
                         if (open == run.id) {
                             run.laps.forEachIndexed { i, end ->
                                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                     Text("Lap ${i + 1}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(Format.stopwatch(end - (run.laps.getOrNull(i - 1) ?: 0)), style = Digits.copy(fontSize = 16.sp))
+                                    Text(Format.stopwatch(end - (run.laps.getOrNull(i - 1) ?: 0)), style = Ticking.copy(fontSize = 16.sp))
                                 }
                             }
                             TextButton({ renaming = run }, Modifier.align(Alignment.End)) { Text("Rename") }
@@ -260,7 +260,7 @@ fun TimerScreen() {
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column(Modifier.fillMaxWidth().padding(20.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(Format.countdown(left), Modifier.weight(1f), fontSize = 44.sp, lineHeight = 50.sp, style = Digits)
+                            Text(Format.countdown(left), Modifier.weight(1f), fontSize = 44.sp, lineHeight = 50.sp, style = Ticking)
                             Text(listOf(t.name, Format.duration(t.totalMs)).filter(String::isNotBlank).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         LinearProgressIndicator({ left.toFloat() / t.totalMs }, Modifier.fillMaxWidth().padding(vertical = 12.dp), drawStopIndicator = {})
@@ -300,7 +300,7 @@ fun TimerScreen() {
                 SelectableCard(t.id in selected, { if (selected.isEmpty()) Clock.startTimer(ctx, t.ms, t.name) else toggle() }, toggle, Modifier.animateItem()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(t.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text(Format.countdown(t.ms), Modifier.padding(end = 12.dp), style = Digits.copy(fontSize = 20.sp))
+                        Text(Format.countdown(t.ms), Modifier.padding(end = 12.dp), style = Ticking.copy(fontSize = 20.sp))
                         Icon(Icons.Default.PlayArrow, "Start", tint = MaterialTheme.colorScheme.primary)
                     }
                 }

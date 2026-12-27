@@ -61,7 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,11 +72,13 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 
+val CARD = RoundedCornerShape(24.dp)
+
 @Composable
 fun Card(title: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
-    modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+    modifier.fillMaxWidth(), shape = CARD, color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
-    Column(Modifier.animateContentSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Column(Modifier.animateContentSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
         if (title != null) Text(title, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
         content()
     }
@@ -85,15 +86,15 @@ fun Card(title: String? = null, modifier: Modifier = Modifier, content: @Composa
 
 /** A card that can be ticked by long press. */
 @Composable
-fun SelectableCard(selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
+fun SelectableCard(selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier, highlight: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val shape = CARD
     val c = MaterialTheme.colorScheme
     Surface(
-        modifier.fillMaxWidth().semantics { this.selected = selected }, shape = shape, color = animateColorAsState(if (selected) c.secondaryContainer else c.surfaceContainer, label = "card").value,
+        modifier.fillMaxWidth().semantics { this.selected = selected }, shape = shape, color = animateColorAsState(if (selected || highlight) c.secondaryContainer else c.surfaceContainer, label = "card").value,
         border = if (selected) BorderStroke(2.dp, c.primary) else null,
     ) {
         Column(
-            Modifier.clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select").animateContentSize().padding(horizontal = 20.dp, vertical = padding),
+            Modifier.clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select").animateContentSize().padding(horizontal = 18.dp, vertical = 14.dp),
             content = content,
         )
     }
@@ -134,6 +135,13 @@ fun BoxScope.SelectionBar(count: Int, total: Int, onAll: () -> Unit, onClose: ()
     )
 }
 
+/** The secondary button: grey, so only the main one has colour. */
+@Composable
+fun GreyButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Button(
+    onClick, modifier, contentPadding = PaddingValues(horizontal = 16.dp), content = content,
+    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface),
+)
+
 @Composable
 fun Plain(text: String, onClick: () -> Unit) =
     TextButton(onClick, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text(text) }
@@ -147,8 +155,11 @@ fun Toggle(text: String, on: Boolean, detail: String? = null, set: (Boolean) -> 
         Text(text)
         if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Switch(on, null)
+    Switch(on, null, colors = switchColors())
 }
+
+@Composable
+fun switchColors() = SwitchDefaults.colors(uncheckedBorderColor = Color.Transparent)
 
 @Composable
 fun LinkRow(text: String, detail: String? = null, icon: ImageVector? = null, onClick: () -> Unit) = Row(
@@ -175,14 +186,18 @@ private object KeepScroll : NestedScrollConnection {
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
 }
 
+/** Height of the value in a [Tile], the same for a time and for a number that slides. */
+val TILE_VALUE = 58.sp
+
 /** A number chosen by sliding up and down. [large] is for a time, where the digits themselves are the display.
- * Only the edges of the numbers above and below show, and a tap opens [NumberDialog], unless it is [tall]. */
+ * The edges of the numbers above and below show that it slides, and a tap opens [NumberDialog], unless it is [tall].
+ * [tile] is as high and wide as [TILE_VALUE], to take the place of a time. */
 @Composable
 fun NumberWheel(
-    label: String, value: Int, range: IntRange, modifier: Modifier = Modifier, large: Boolean = false, tall: Boolean = false, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit,
+    label: String, value: Int, range: IntRange, modifier: Modifier = Modifier, large: Boolean = false, tall: Boolean = false, tile: Boolean = false, shown: (Int) -> String = { "$it" }, set: (Int) -> Unit,
 ) {
-    val rowHeight = with(LocalDensity.current) { (if (tall) 36.sp else if (large) 50.sp else 26.sp).toDp() }
-    val height = if (tall) rowHeight * 3 else rowHeight * 1.7f
+    val rowHeight = with(LocalDensity.current) { (if (tall) 36.sp else if (large) 50.sp else if (tile) 34.sp else 26.sp).toDp() }
+    val height = if (tall) rowHeight * 3 else rowHeight * 1.72f // a fifth of each neighbour
     var open by remember { mutableStateOf(false) }
     val list = rememberLazyListState((value - range.first).coerceIn(0, range.last - range.first))
     val scope = rememberCoroutineScope()
@@ -213,7 +228,7 @@ fun NumberWheel(
         }.then(if (tall) Modifier else Modifier.clickable(null, null) { open = true }),
         contentAlignment = Alignment.Center,
     ) {
-        if (!large) Box(Modifier.fillMaxWidth().height(if (tall) rowHeight else rowHeight * 1.2f).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer))
+        if (!large && !tile) Box(Modifier.fillMaxWidth().height(if (tall) rowHeight else rowHeight * 1.2f).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer))
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(KeepScroll), list, contentPadding = PaddingValues(vertical = (height - rowHeight) / 2),
             flingBehavior = rememberSnapFlingBehavior(list),
@@ -223,8 +238,8 @@ fun NumberWheel(
                 Box(Modifier.fillMaxWidth().height(rowHeight)
                     .then(if (tall) Modifier.clickable(null, null) { scope.launch { list.animateScrollToItem(i) } } else Modifier), contentAlignment = Alignment.Center) {
                     Text(
-                        shown(range.first + i), style = Digits, fontSize = if (large) (if (on) 48.sp else 36.sp) else if (on) 20.sp else 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-                        color = if (on) (if (large) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        shown(range.first + i), style = Ticking, fontSize = if (large) (if (on) 48.sp else 36.sp) else if (tile) (if (on) 32.sp else 24.sp) else if (on) 20.sp else 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                        color = if (on) (if (large || tile) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     )
                 }
             }
@@ -235,7 +250,7 @@ fun NumberWheel(
 
 /** The same number with more room: typed in, or chosen on a taller wheel. */
 @Composable
-private fun NumberDialog(label: String, initial: Int, range: IntRange, shown: (Int) -> String, onDismiss: () -> Unit, onDone: (Int) -> Unit) {
+fun NumberDialog(label: String, initial: Int, range: IntRange, shown: (Int) -> String, onDismiss: () -> Unit, onDone: (Int) -> Unit) {
     var value by remember { mutableIntStateOf(initial) }
     var typed by remember { mutableStateOf("") } // only while the field is in use; empty means [value]
     var typing by remember { mutableStateOf(false) }

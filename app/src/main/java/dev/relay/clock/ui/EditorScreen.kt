@@ -18,8 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Schedule
@@ -32,7 +30,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,13 +65,11 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
     val next = remember(armed, now) { Schedule.next(armed, now, zone) }
 
     Scaffold(bottomBar = {
-        Row(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClose, Modifier.size(width = 72.dp, height = 42.dp)) { Icon(Icons.Default.Close, "Cancel") }
-            Text(
-                if (next == null) "" else "Rings in ${Format.until(next - now)}, ${Format.dayOf(next)}", Modifier.weight(1f).padding(horizontal = 8.dp),
-                color = c.primary, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
-            )
-            FilledIconButton({ Clock.save(ctx, a); onClose() }, Modifier.size(width = 72.dp, height = 42.dp)) { Icon(Icons.Default.Check, "Save") }
+        Row(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GreyButton(onClose, Modifier.heightIn(min = 52.dp)) { Text("Cancel", Modifier.padding(horizontal = 6.dp)) }
+            Button({ Clock.save(ctx, a); onClose() }, Modifier.weight(1f).heightIn(min = 52.dp)) {
+                Text(if (next == null) "Save" else "Save, rings in ${Format.until(next - now)}", textAlign = TextAlign.Center)
+            }
         }
     }) { pad ->
         Column(
@@ -82,24 +86,24 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
                     modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Change time") { picking = 1 }.padding(horizontal = 16.dp),
                 ) else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Block(Modifier.weight(1f)) { TimePart("From", Format.minutes(ctx, a.start), Modifier.weight(1f)) { picking = 1 } }
-                        Block(Modifier.weight(1.3f)) {
-                            if (a.byCount) CountPart(a, Modifier.weight(1f)) { a = it }
-                            else TimePart("Until", Format.minutes(ctx, a.end), Modifier.weight(1f)) { picking = 2 }
-                            VerticalDivider(color = c.outlineVariant)
+                        Tile("From", Modifier.weight(1f)) { TileTime(Format.minutes(ctx, a.start)) { picking = 1 } }
+                        Tile(if (a.byCount) "Rings" else "Until", Modifier.weight(1f), {
                             // Shows what a tap changes to: a number of rings, or an end time.
-                            Box(Modifier.width(40.dp).fillMaxHeight().clickable(role = Role.Button) { a = a.copy(byCount = !a.byCount) }, Alignment.Center) {
+                            IconButton({ a = a.copy(byCount = !a.byCount) }) {
                                 Icon(
                                     if (a.byCount) Icons.Outlined.Schedule else Icons.Outlined.Tag,
-                                    if (a.byCount) "End at a time instead" else "End after a number of rings instead", Modifier.size(22.dp), tint = c.primary,
+                                    if (a.byCount) "End at a time instead" else "End after a number of rings instead", Modifier.size(20.dp), tint = c.primary,
                                 )
                             }
+                        }) {
+                            if (a.byCount) NumberWheel("Rings", a.maxRings, 2..60, Modifier.fillMaxWidth(), tile = true) { a = a.copy(maxRings = it) }
+                            else TileTime(Format.minutes(ctx, a.end)) { picking = 2 }
                         }
                     }
                 }
                 if (a.series) {
                     val run = next?.let { Schedule.runContaining(armed, it, zone) }.orEmpty()
-                    if (run.isNotEmpty()) RingTimes(run, a.byCount, Modifier.padding(top = 14.dp))
+                    if (run.isNotEmpty()) RingTimes(run, next ?: run.first(), a, Modifier.padding(top = 12.dp))
                 }
             }
             AnimatedVisibility(a.series) { Card { GapOptions(a) { a = it } } }
@@ -107,7 +111,7 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (a.dates.isEmpty() && a.days.isEmpty()) "Rings once" else Format.repeat(a), Modifier.weight(1f))
-                    FilledTonalButton({ pickDates = true }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    GreyButton({ pickDates = true }) {
                         Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp))
                         Text("Dates", Modifier.padding(start = 8.dp))
                     }
@@ -124,20 +128,30 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
                     }
                 }
             }
-            OutlinedTextField(
-                a.label, { a = a.copy(label = it.take(60)) }, Modifier.fillMaxWidth(), label = { Text("Label") },
-                singleLine = true, shape = RoundedCornerShape(20.dp),
-            )
-            Card("Sound") { SoundOptions(a) { a = it } }
             Card {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (more) "Hide" else "Show") { more = !more }.heightIn(min = 40.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = if (more) "Hide" else "Show") { more = !more }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("More settings", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Label, sound, snooze", style = MaterialTheme.typography.titleMedium)
+                        val snooze = if (a.snoozeMin == 0) "no snooze" else "snooze ${a.snoozeMin} min"
+                        if (!more) Text(
+                            listOf(a.label, soundNames(a), snooze).filter(String::isNotBlank).joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
+                        )
+                    }
                     Icon(Icons.Default.ExpandMore, null, Modifier.rotate(animateFloatAsState(if (more) 180f else 0f, label = "more").value), tint = c.onSurfaceVariant)
                 }
-                if (more) RingOptions(a) { a = it }
+                if (more) {
+                    OutlinedTextField(
+                        a.label, { a = a.copy(label = it.take(60)) }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), label = { Text("Label") },
+                        singleLine = true, shape = RoundedCornerShape(20.dp),
+                    )
+                    SoundOptions(a) { a = it }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = c.outlineVariant)
+                    RingOptions(a) { a = it }
+                }
             }
             AnimatedVisibility(a.dates.isEmpty() && a.days.isEmpty()) { Card { Toggle("Delete after it rings", a.temporary) { a = a.copy(temporary = it) } } }
             if (exists) TextButton({ Clock.delete(ctx, setOf(a.id)); onClose() }, Modifier.align(Alignment.CenterHorizontally)) {
@@ -155,18 +169,24 @@ fun EditorScreen(initial: Alarm, onClose: () -> Unit) {
     }
 }
 
+/** Numbers that slide up and down: one for a fixed gap, two for a random one. A tap on a number lets you type it. */
 @Composable
 fun GapOptions(a: Alarm, set: (Alarm) -> Unit) {
     val random = a.gapMin != a.gapMax
     Choice(listOf("Fixed gap", "Random gap"), if (random) 1 else 0) {
         if (it == 0) set(a.copy(gapMin = a.gapMax)) else if (!random) set(a.copy(gapMin = 10, gapMax = 15))
     }
-    Spacer(Modifier.height(8.dp))
-    if (random) {
-        // Each one pushes the other, so the longest always stays above the shortest.
-        NumberRow("Shortest gap", a.gapMin, Schedule.MIN_GAP..59, { "$it min" }) { set(a.copy(gapMin = it, gapMax = maxOf(a.gapMax, it + 1))) }
-        NumberRow("Longest gap", a.gapMax, Schedule.MIN_GAP + 1..60, { "$it min" }) { set(a.copy(gapMax = it, gapMin = minOf(a.gapMin, it - 1))) }
-    } else NumberRow("Ring every", a.gapMin, Schedule.MIN_GAP..60, { "$it min" }) { set(a.copy(gapMin = it, gapMax = it)) }
+    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (random) "Between rings" else "Ring every", Modifier.weight(1f).padding(end = 8.dp))
+        val wheel = Modifier.width(64.dp)
+        if (random) {
+            // Each one pushes the other, so the longest always stays above the shortest.
+            NumberWheel("Shortest gap", a.gapMin, Schedule.MIN_GAP..59, wheel) { set(a.copy(gapMin = it, gapMax = maxOf(a.gapMax, it + 1))) }
+            Text("–", Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            NumberWheel("Longest gap", a.gapMax, Schedule.MIN_GAP + 1..60, wheel) { set(a.copy(gapMax = it, gapMin = minOf(a.gapMin, it - 1))) }
+        } else NumberWheel("Gap", a.gapMin, Schedule.MIN_GAP..60, wheel) { set(a.copy(gapMin = it, gapMax = it)) }
+        Text("min", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** A series ends one way or the other, never both. */
@@ -178,12 +198,6 @@ fun EndChoice(a: Alarm, set: (Alarm) -> Unit) =
 fun CountRow(a: Alarm, set: (Alarm) -> Unit) = NumberRow("Rings", a.maxRings, 2..60) { set(a.copy(maxRings = it)) }
 
 @Composable
-private fun CountPart(a: Alarm, modifier: Modifier, set: (Alarm) -> Unit) = Row(modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text("Rings", Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    NumberWheel("Rings", a.maxRings, 2..60, Modifier.width(60.dp)) { set(a.copy(maxRings = it)) }
-}
-
-@Composable
 fun RingOptions(a: Alarm, set: (Alarm) -> Unit) {
     Toggle("Vibrate", a.vibrate) { set(a.copy(vibrate = it)) }
     Toggle("Get louder slowly", a.fadeIn) { set(a.copy(fadeIn = it)) }
@@ -192,32 +206,47 @@ fun RingOptions(a: Alarm, set: (Alarm) -> Unit) {
 }
 
 @Composable
+private fun soundName(a: Alarm, mode: SoundMode): String {
+    val ctx = LocalContext.current
+    return when (mode) {
+        SoundMode.CHOSEN -> remember(a.soundUri) { Sounds.name(ctx, a.soundUri) }
+        SoundMode.PHONE_RINGTONE -> "My call ringtone"
+        SoundMode.RANDOM_ALARM -> "Random alarm tone"
+        SoundMode.RANDOM_RINGTONE -> "Random call ringtone"
+        SoundMode.RANDOM_SONG -> "Random song of mine"
+    }
+}
+
+@Composable
 fun SoundOptions(a: Alarm, set: (Alarm) -> Unit) {
     val ctx = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
             val uri = r.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
-            set(a.copy(sound = SoundMode.CHOSEN, soundUri = uri?.toString()))
+            set(a.copy(sounds = a.sounds + SoundMode.CHOSEN, soundUri = uri?.toString()))
         }
     }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            set(a.copy(sound = SoundMode.CHOSEN, soundUri = uri.toString()))
+            set(a.copy(sounds = a.sounds + SoundMode.CHOSEN, soundUri = uri.toString()))
         }
     }
-    val name = remember(a.soundUri) { Sounds.name(ctx, a.soundUri) }
-    listOf(
-        SoundMode.CHOSEN to name, SoundMode.PHONE_RINGTONE to "My call ringtone",
-        SoundMode.RANDOM_ALARM to "Random alarm tone", SoundMode.RANDOM_RINGTONE to "Random call ringtone",
-        SoundMode.RANDOM_ANY to "Random from my library",
-    ).forEach { (mode, text) ->
+    Text("Tick more than one to mix them at random.", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SoundMode.entries.forEach { mode ->
+        val on = mode in a.sounds
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(a.sound == mode, role = Role.RadioButton) { set(a.copy(sound = mode)) }.heightIn(min = 48.dp),
+            // The last one stays ticked: an alarm always needs a sound.
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(on, enabled = !on || a.sounds.size > 1, role = Role.Checkbox) { set(a.copy(sounds = if (on) a.sounds - mode else a.sounds + mode)) }.heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(a.sound == mode, null)
-            Text(text, Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Checkbox(on, null)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(soundName(a, mode), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (mode == SoundMode.RANDOM_SONG && on && appState().settings.songs.isEmpty()) Text(
+                    "Add songs under Settings, Sound library", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
@@ -231,17 +260,25 @@ fun SoundOptions(a: Alarm, set: (Alarm) -> Unit) {
     }
 }
 
+/** One end of the series: a small heading, and below it a time or a number in a space that never changes size. */
 @Composable
-private fun Block(modifier: Modifier, content: @Composable RowScope.() -> Unit) = Surface(
-    modifier.height(72.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-) { Row(verticalAlignment = Alignment.CenterVertically, content = content) }
+private fun Tile(title: String, modifier: Modifier, corner: @Composable () -> Unit = {}, value: @Composable BoxScope.() -> Unit) = Surface(
+    modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+) {
+    Column {
+        Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            corner()
+        }
+        Box(Modifier.fillMaxWidth().height(with(LocalDensity.current) { TILE_VALUE.toDp() }), Alignment.Center, content = value)
+        Spacer(Modifier.height(8.dp))
+    }
+}
 
 @Composable
-private fun TimePart(title: String, time: String, modifier: Modifier, onClick: () -> Unit) =
-    Column(modifier.fillMaxHeight().clickable(onClickLabel = "Change time", onClick = onClick).padding(start = 12.dp), verticalArrangement = Arrangement.Center) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(time, fontSize = 22.sp, lineHeight = 28.sp, maxLines = 1, style = Digits)
-    }
+private fun TileTime(value: String, onClick: () -> Unit) = Box(Modifier.fillMaxSize().clickable(onClickLabel = "Change", onClick = onClick).padding(horizontal = 10.dp), Alignment.Center) {
+    Text(value, maxLines = 1, style = Digits, autoSize = TextAutoSize.StepBased(18.sp, 32.sp))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -253,10 +290,24 @@ private fun TimeDialog(minutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Uni
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Two or more options in one rounded bar, with the chosen one filled. */
 @Composable
-fun Choice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-    options.forEachIndexed { i, text ->
-        SegmentedButton(selected == i, { onSelect(i) }, SegmentedButtonDefaults.itemShape(i, options.size), icon = {}) { Text(text) }
+fun Choice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(c.surfaceContainerHighest.copy(alpha = 0.55f)).selectableGroup()) {
+        options.forEachIndexed { i, text ->
+            val on = selected == i
+            Box(
+                Modifier.weight(1f).clip(CircleShape).background(animateColorAsState(if (on) c.secondaryContainer else c.secondaryContainer.copy(alpha = 0f), label = "choice").value)
+                    .selectable(on, role = Role.RadioButton) { onSelect(i) }.heightIn(min = 46.dp).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(text, color = if (on) c.onSecondaryContainer else c.onSurface, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge) }
+        }
     }
 }
+
+/** Such as "My call ringtone or random alarm tone". */
+@Composable
+private fun soundNames(a: Alarm) = a.sounds.sorted()
+    .mapIndexed { i, it -> soundName(a, it).let { name -> if (i > 0 && it != SoundMode.CHOSEN) name.replaceFirstChar(Char::lowercase) else name } }
+    .joinToString(" or ")
