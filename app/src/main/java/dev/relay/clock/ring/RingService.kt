@@ -19,9 +19,13 @@ import java.time.ZoneId
 
 data class Ring(
     val ids: List<Long>, val at: Long, val label: String, val timerMs: Long,
-    val index: Int, val count: Int, val nextAt: Long?, val snoozeMin: Int,
+    /** Every ring of the run this one belongs to. Just [at] when there is only one. */
+    val rings: List<Long>, val snoozeMin: Int,
 ) {
     val isTimer get() = ids.isEmpty()
+    val count get() = rings.size
+    val index get() = rings.count { it <= at }
+    val nextAt get() = rings.firstOrNull { it > at }
     val left get() = count - index
 }
 
@@ -64,8 +68,7 @@ class RingService : Service() {
             val run = alarm?.let { Schedule.runContaining(it, at, zone) } ?: listOf(at)
             Ring(
                 ids = if (alarm == null) emptyList() else ids, at = at, label = alarm?.label.orEmpty(), timerMs = timerMs,
-                index = run.count { it <= at }, count = run.size, nextAt = run.firstOrNull { it > at },
-                snoozeMin = alarm?.snoozeMin ?: 0,
+                rings = run, snoozeMin = alarm?.snoozeMin ?: 0,
             )
         }
         current.value = ring
