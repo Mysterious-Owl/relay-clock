@@ -6,7 +6,8 @@ No ads, no accounts and no internet permission.
 
 <p>
   <img src="docs/alarms.png" width="200" alt="Alarm list with a series from 5 to 8 AM and two single alarms">
-  <img src="docs/series.png" width="200" alt="Series editor with a random gap of 10 to 15 minutes">
+  <img src="docs/all-off.png" width="200" alt="All alarms off until a chosen day, with a button to turn them back on">
+  <img src="docs/series.png" width="200" alt="Series editor from 7:45 to 8:15 with a ring every 10 minutes">
   <img src="docs/dates.png" width="200" alt="Calendar with two dates picked for an alarm">
   <img src="docs/ringing.png" width="200" alt="Ringing screen with snooze, stop this one and hold to stop all">
   <img src="docs/widgets.png" width="200" alt="Quick alarm widget and time widget on the home screen">
