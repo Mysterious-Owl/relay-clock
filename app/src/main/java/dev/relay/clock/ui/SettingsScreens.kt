@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -48,7 +49,7 @@ fun SettingsScreen(onLibrary: () -> Unit, onClockStyle: () -> Unit, onBack: () -
             item { SetupCard() }
             item {
                 Card("Upcoming alarm notification") {
-                    Text("One for each alarm. Tap it to turn that alarm off.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text("One for each alarm, with buttons to skip a ring or turn that alarm off.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     Options(listOf(0 to "Off", 15 to "15 min before", 60 to "1 hour before", 120 to "2 hours before", Settings.ALWAYS to "Always"), s.upcomingMin) { v ->
                         Clock.update(ctx) { it.copy(upcomingDismissed = emptyMap(), settings = it.settings.copy(upcomingMin = v)) }
                     }
@@ -77,7 +78,10 @@ fun SettingsScreen(onLibrary: () -> Unit, onClockStyle: () -> Unit, onBack: () -
             item { AddWidgetCard() }
             item {
                 val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
-                Text("Relay Clock $version", Modifier.fillMaxWidth().padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card { LinkRow("Check for updates", "You have $version. Opens the download page in your browser.") {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Mysterious-Owl/relay-clock/releases/latest"))) }
+                        .onFailure { Toast.makeText(ctx, "No browser found", Toast.LENGTH_LONG).show() }
+                } }
             }
         }
     }
@@ -117,7 +121,7 @@ fun LibraryScreen(onBack: () -> Unit) {
     Page("Sound library", { stop(); onBack() }) {
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             item {
-                Text("Random sounds pick only from what is switched on here. Songs are used by “Random from my library”.", Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Random sounds pick only from what is switched on here. Your songs are used by “Random song of mine”.", Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("My songs", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     FilledTonalButton({ add.launch(arrayOf("audio/*")) }) { Text("Add songs") }
