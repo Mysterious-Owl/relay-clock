@@ -21,18 +21,18 @@ No ads, no accounts and no internet permission.
 **Alarm series**
 - Choose a start time, then end the series at a set time or after a set number of rings.
 - Use a fixed gap, or a random one that changes every day so you don't get used to it.
-- See every ring time before you save.
+- See the ring times before you save, with the next one marked. Tap them for the full list.
 - Repeat on days of the week, or pick exact dates from a calendar.
 
 **Turning alarms off**
-- Each upcoming alarm gets its own notification. Tap it to turn that alarm off, or use its buttons to skip rings. Choose how early they appear, or turn them off.
+- Each upcoming alarm gets its own notification. Its buttons skip a ring or turn the alarm off, and each can be undone. Choose how early they appear, or turn them off.
 - Press and hold an alarm to select several, then switch them on or off, or delete them.
 - Skip only the next ring, or skip the rest of the day.
-- Tap the title of the alarm list to turn every alarm off for the day, and once more to turn them all off until you switch them on. The first tap only asks, so a slip does nothing.
-- While an alarm rings, stop that ring, or press and hold to stop all the remaining ones. The hold is deliberate, so a sleepy tap can't cancel your morning.
+- Tap "Rings in…" and tap again to turn every alarm off until the end of tomorrow. Tap once more to turn them all off until you turn them back on. One tap on "Turn back on" brings back exactly the alarms that were on, and an alarm you add meanwhile still rings.
+- While an alarm rings, stop that ring, or press and hold to stop all the remaining ones. A single alarm or the last ring of a series also needs a hold to stop, so a sleepy tap can't cancel your morning.
 
 **Sounds**
-- Pick a tone, a song or your call ringtone, or get a random one each time.
+- Pick a tone, a song or your call ringtone, or get a random one each time. Tick several, such as your ringtone and random alarm tones, and each ring picks from them.
 - Build a sound library: choose which tones random alarms may use, and add your own songs.
 - Optional slow fade-in and vibration. If a sound can't be played, a built-in tone rings instead.
 
