@@ -45,7 +45,7 @@ class SystemReceiver : BroadcastReceiver() {
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getLongExtra("id", 0)
-        when (intent.getStringExtra("do") ?: intent.action) {
+        when (intent.action) {
             "toggle" -> Clock.toggle(ctx, id)
             "allOn" -> Clock.allOn(ctx)
             "skipNext" -> Store.get(ctx).let { s -> s.armedIds.forEach { if (it in s.snoozes) Clock.cancelSnooze(ctx, it) else skip(ctx, it, rest = false) } }

@@ -131,8 +131,9 @@ class MainActivity : ComponentActivity() {
                 val hour = intent.getIntExtra(AlarmClock.EXTRA_HOUR, -1)
                 val minute = intent.getIntExtra(AlarmClock.EXTRA_MINUTES, 0)
                 // Calendar counts Sunday as 1; java.time counts Monday as 1.
-                val days = intent.getIntegerArrayListExtra(AlarmClock.EXTRA_DAYS).orEmpty()
-                    .filter { it in 1..7 }.map { DayOfWeek.of((it + 5) % 7 + 1) }.toSet()
+                // Another app may put anything in the list, so nothing but numbers is taken from it.
+                val days = (intent.getIntegerArrayListExtra(AlarmClock.EXTRA_DAYS) as List<*>?).orEmpty()
+                    .filterIsInstance<Int>().filter { it in 1..7 }.map { DayOfWeek.of((it + 5) % 7 + 1) }.toSet()
                 val a = newAlarm().copy(days = days, label = intent.getStringExtra(AlarmClock.EXTRA_MESSAGE).orEmpty().take(60))
                 if (hour !in 0..23 || minute !in 0..59) editing = a
                 else a.copy(start = hour * 60 + minute).let {

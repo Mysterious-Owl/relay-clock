@@ -29,7 +29,11 @@ object Notify {
 
     private fun manager(ctx: Context) = ctx.getSystemService(NotificationManager::class.java)
 
-    private fun builder(ctx: Context, channel: String): NotificationCompat.Builder {
+    private var channelsReady = false
+
+    /** Android keeps the channels, so once per start of the app is enough. */
+    private fun createChannels(ctx: Context) {
+        if (channelsReady) return
         manager(ctx).createNotificationChannels(listOf(
             NotificationChannel("ringing", "Ringing alarms", NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null); enableVibration(false); setBypassDnd(true) // RingService plays the sound
@@ -39,6 +43,11 @@ object Notify {
             NotificationChannel("upcoming", "Upcoming alarms", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel("missed", "Missed alarms", NotificationManager.IMPORTANCE_DEFAULT),
         ))
+        channelsReady = true
+    }
+
+    private fun builder(ctx: Context, channel: String): NotificationCompat.Builder {
+        createChannels(ctx)
         return NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.ic_stat).setColor(ctx.getColor(R.color.accent))
     }
 
@@ -86,10 +95,11 @@ object Notify {
         val due = if (lead == 0) emptyList() else s.alarms.mapNotNull { a -> s.nextRing(a, now, zone)?.let { a to it } }
             .filter { (a, at) -> (lead == Settings.ALWAYS || at - now <= lead * 60_000L) && s.upcomingDismissed[a.id] != at }
             .sortedByDescending { it.second } // the newest notification goes on top, so the soonest alarm is sent last
-        val shown = nm.activeNotifications.filter { it.tag == UPCOMING }
+        val active = nm.activeNotifications.groupBy { it.tag }
+        val shown = active[UPCOMING].orEmpty()
         shown.filter { n -> due.none { (a, _) -> a.id.toInt() == n.id } }.forEach { nm.cancel(UPCOMING, it.id) }
-        nm.activeNotifications.filter { n -> n.tag == OFF && s.alarms.none { it.id.toInt() == n.id && !it.enabled } }.forEach { nm.cancel(OFF, it.id) }
-        nm.activeNotifications.filter { n -> n.tag == SKIPPED && s.alarms.none { it.id.toInt() == n.id && it.skipUntil > now } }.forEach { nm.cancel(SKIPPED, it.id) }
+        active[OFF].orEmpty().filter { n -> s.alarms.none { it.id.toInt() == n.id && !it.enabled } }.forEach { nm.cancel(OFF, it.id) }
+        active[SKIPPED].orEmpty().filter { n -> s.alarms.none { it.id.toInt() == n.id && it.skipUntil > now } }.forEach { nm.cancel(SKIPPED, it.id) }
         nm.cancel(4) // the single notice that 0.3.0 and earlier showed
 
         due.forEach { (a, at) ->

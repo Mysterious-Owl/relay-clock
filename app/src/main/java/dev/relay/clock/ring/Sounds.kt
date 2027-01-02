@@ -1,6 +1,7 @@
 package dev.relay.clock.ring
 
 import android.content.Context
+import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -9,6 +10,7 @@ import dev.relay.clock.core.Alarm
 import dev.relay.clock.core.Settings
 import dev.relay.clock.core.Song
 import dev.relay.clock.core.SoundMode
+import dev.relay.clock.core.Store
 import kotlin.random.Random
 
 object Sounds {
@@ -54,6 +56,15 @@ object Sounds {
         if (uri == null) "Default alarm sound"
         else if (Uri.parse(uri).authority?.contains("documents") == true) fileName(ctx, Uri.parse(uri))
         else runCatching { RingtoneManager.getRingtone(ctx, Uri.parse(uri))?.getTitle(ctx) }.getOrNull() ?: "Chosen sound"
+
+    /** Gives up access to audio files that no alarm and no library entry uses any more. */
+    fun releaseUnused(ctx: Context) {
+        val s = Store.get(ctx)
+        val used = (s.settings.songs.map { it.uri } + (s.alarms + s.settings.defaults).mapNotNull { it.soundUri }).toSet()
+        ctx.contentResolver.persistedUriPermissions.filter { it.uri.toString() !in used }.forEach {
+            runCatching { ctx.contentResolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+    }
 
     fun fileName(ctx: Context, uri: Uri): String = runCatching {
         ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }

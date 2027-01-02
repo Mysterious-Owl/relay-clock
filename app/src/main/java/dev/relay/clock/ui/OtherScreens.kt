@@ -175,6 +175,8 @@ private fun Laps(ends: List<Long>, modifier: Modifier) = Column(modifier.fillMax
     val c = MaterialTheme.colorScheme
     val laps = remember(ends) { ends.mapIndexed { i, end -> end - (ends.getOrNull(i - 1) ?: 0) } }
     if (laps.isEmpty()) return@Column
+    val fastest = remember(laps) { laps.min() }
+    val slowest = remember(laps) { laps.max() }
     Row(Modifier.padding(bottom = 4.dp)) {
         Text("Lap", Modifier.weight(1f), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         Text("Lap time", Modifier.weight(1f), color = c.onSurfaceVariant, textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge)
@@ -183,7 +185,7 @@ private fun Laps(ends: List<Long>, modifier: Modifier) = Column(modifier.fillMax
     LazyColumn {
         itemsIndexed(laps.reversed()) { i, lap ->
             val n = laps.size - i
-            val mark = if (laps.size < 3) "" else if (lap == laps.min()) "fastest" else if (lap == laps.max()) "slowest" else ""
+            val mark = if (laps.size < 3) "" else if (lap == fastest) "fastest" else if (lap == slowest) "slowest" else ""
             val color = when (mark) { "fastest" -> c.primary; "slowest" -> c.error; else -> c.onSurface }
             Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (mark.isEmpty()) "$n" else "$n $mark", Modifier.weight(1f), color = color)

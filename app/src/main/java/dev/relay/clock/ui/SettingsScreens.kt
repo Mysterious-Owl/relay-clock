@@ -133,6 +133,7 @@ fun LibraryScreen(onBack: () -> Unit) {
                     IconButton({
                         if (playing?.first == song.uri) stop()
                         Clock.settings(ctx) { it.copy(songs = it.songs - song) }
+                        Sounds.releaseUnused(ctx)
                     }) { Icon(Icons.Default.Close, "Remove ${song.name}") }
                 }
             }

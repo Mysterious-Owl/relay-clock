@@ -102,14 +102,14 @@ object Widgets {
                 setInt(R.id.card, "setBackgroundResource", if (on) R.drawable.row_on else R.drawable.row_off)
                 listOf(R.id.time, R.id.label, R.id.detail).forEach { setColor(it, "setTextColor", if (on) R.color.ink else R.color.dim) }
                 setContentDescription(R.id.row, "${listOf(a.label, Format.times(ctx, a), Format.repeat(a)).filter(String::isNotBlank).joinToString(", ")}, ${if (on) "on" else "off"}. Tap to switch.")
-                setOnClickFillInIntent(R.id.row, Intent().putExtra("do", "toggle").putExtra("id", a.id))
+                setOnClickFillInIntent(R.id.row, Intent().putExtra("id", a.id))
             })
         }
         setRemoteAdapter(R.id.list, items.build())
         setEmptyView(R.id.list, R.id.empty)
-        // Mutable so each row can add its own alarm id; the target is our own private receiver.
+        // Mutable so each row can add its own alarm id. The receiver and the action are fixed here, so nothing else can be asked for.
         setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(
-            ctx, 1, Intent(ctx, ActionReceiver::class.java), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            ctx, 1, Intent(ctx, ActionReceiver::class.java).setAction("toggle"), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
     }
 
     private fun quick(ctx: Context, s: State) = views(ctx, R.layout.widget_quick).apply {
