@@ -38,7 +38,7 @@ No ads, no accounts and no internet permission.
 - Optional slow fade-in and vibration. If a sound can't be played, a built-in tone rings instead.
 
 **Widgets** (add them from Settings)
-- **Quick alarm:** pick a start time, gap and number of alarms, then tap Set. They ring the next time that hour comes round and are deleted afterwards.
+- **Quick alarm:** pick a start time, gap and number of alarms, then tap Set. They ring the next time that hour comes round and are deleted afterwards. Each ring uses your default alarm sound or your call ringtone, picked at random.
 - **Alarms:** tap an alarm to switch it on or off.
 - **Clock:** date, time with seconds and the next alarm, on a colour or picture of your choice.
 - Timer, stopwatch and world clock.

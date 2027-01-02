@@ -33,6 +33,13 @@ object ClockPicture {
         file(ctx).outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 88, it) }
     }.getOrDefault(false)
 
+    /** Deletes our copy, so a picture that was taken off the widget does not stay on the phone. */
+    @Synchronized
+    fun clear(ctx: Context) {
+        file(ctx).delete()
+        cached = null
+    }
+
     @Synchronized
     fun load(ctx: Context): Bitmap? {
         val f = file(ctx)

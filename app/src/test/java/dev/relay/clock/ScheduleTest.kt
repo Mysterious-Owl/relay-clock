@@ -105,6 +105,7 @@ class ScheduleTest {
         val a = Schedule.quick(q, template, 1, at(24, 7, 5), zone)
         assertEquals(listOf(at(25, 7, 0), at(25, 7, 10), at(25, 7, 20)), Schedule.runContaining(a, at(25, 7, 0), zone))
         assertFalse(a.vibrate)
+        assertEquals(setOf(SoundMode.CHOSEN, SoundMode.PHONE_RINGTONE), a.sounds)
         assertFalse(Schedule.isOver(a, at(25, 7, 19), zone)); assertTrue(Schedule.isOver(a, at(25, 7, 20), zone))
         assertTrue(Schedule.isOver(Schedule.stopRest(a, at(25, 7, 0), zone), at(25, 7, 1), zone))
         assertFalse(Schedule.isOver(a.copy(temporary = false), at(26, 7, 0), zone))

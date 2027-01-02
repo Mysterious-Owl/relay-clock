@@ -28,6 +28,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import dev.relay.clock.core.*
 import dev.relay.clock.widget.ClockPicture
@@ -42,6 +45,9 @@ private val swatches = listOf(
     "Red" to 0xFF8C2F2B, "Orange" to 0xFFFF8A4C, "Yellow" to 0xFFF4C95D, "Mint" to 0xFFBFE3D0, "Sky" to 0xFFBBD7F2, "Pink" to 0xFFF3C6D3,
     "Sand" to 0xFFEADFCB, "White" to 0xFFFFFFFF, "See-through" to 0x66000000,
 ).map { (name, argb) -> name to argb.toInt() }
+
+/** The same font as in widget_clock.xml: Samsung's clock digits, or the default font on other phones. */
+private val WidgetDigits = FontFamily(Font(DeviceFontFamilyName("sec-num-fixed"), FontWeight.SemiBold))
 
 /** Background of the clock widget, with a preview. Changes apply at once. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -61,6 +67,10 @@ fun ClockStyleScreen(onBack: () -> Unit) {
             } else Toast.makeText(ctx, "That picture can't be opened.", Toast.LENGTH_LONG).show()
         }
     }
+    fun plain(colour: Int?) {
+        Clock.settings(ctx) { it.copy(clockColor = colour, clockPicture = false) }
+        ClockPicture.clear(ctx)
+    }
     val c = MaterialTheme.colorScheme
     Page("Clock widget", onBack) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -71,10 +81,10 @@ fun ClockStyleScreen(onBack: () -> Unit) {
                 if (picture != null) Image(picture.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val time = remember(now) { LocalDateTime.now() }
-                    Text(time.format(DateTimeFormatter.ofPattern("EEE, d MMM")).uppercase(), color = ink ?: c.onSurfaceVariant, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Text(time.format(DateTimeFormatter.ofPattern("EEE, d MMM")).uppercase(), color = ink ?: c.onSurfaceVariant, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
-                    Text(time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm:ss" else "h:mm:ss")), color = ink ?: c.onSurface, fontSize = 42.sp, lineHeight = 48.sp, style = Ticking, fontWeight = FontWeight.Bold)
-                    if (state.armedAt != 0L) Text("${Format.time(ctx, state.armedAt)} ${Format.dayOf(state.armedAt)}", color = ink ?: c.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    Text(time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(ctx)) "HH:mm:ss" else "h:mm:ss")), color = ink ?: c.onSurface, fontSize = 42.sp, lineHeight = 48.sp, style = Ticking, fontFamily = WidgetDigits, fontWeight = FontWeight.SemiBold)
+                    if (state.armedAt != 0L) Text("${Format.time(ctx, state.armedAt)} ${Format.dayOf(state.armedAt)}", color = ink ?: c.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                 }
             }
             Card("Colour") {
@@ -83,7 +93,7 @@ fun ClockStyleScreen(onBack: () -> Unit) {
                         val on = !s.clockPicture && s.clockColor == argb
                         Box(
                             Modifier.size(48.dp).clip(CircleShape).background(Color(argb)).border(if (on) 3.dp else 1.dp, if (on) c.primary else c.outlineVariant, CircleShape)
-                                .selectable(on, role = Role.RadioButton) { Clock.settings(ctx) { it.copy(clockColor = argb, clockPicture = false) } }
+                                .selectable(on, role = Role.RadioButton) { plain(argb) }
                                 .semantics { contentDescription = name },
                         )
                     }
@@ -93,10 +103,10 @@ fun ClockStyleScreen(onBack: () -> Unit) {
                 Text("Darkened a little so the time stays readable.", Modifier.padding(bottom = 8.dp), color = c.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text(if (s.clockPicture) "Change picture" else "Choose picture") }
-                    if (s.clockPicture) TextButton({ Clock.settings(ctx) { it.copy(clockPicture = false) } }) { Text("Remove") }
+                    if (s.clockPicture) TextButton({ plain(s.clockColor) }) { Text("Remove") }
                 }
             }
-            if (s.clockPicture || s.clockColor != null) TextButton({ Clock.settings(ctx) { it.copy(clockColor = null, clockPicture = false) } }, Modifier.align(Alignment.CenterHorizontally)) { Text("Back to theme colours") }
+            if (s.clockPicture || s.clockColor != null) TextButton({ plain(null) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Back to theme colours") }
         }
     }
 }

@@ -112,11 +112,12 @@ object Schedule {
         return on.copy(onceDay = day.toEpochDay())
     }
 
-    /** One-time alarm for the next time [start] comes round, removed when it is over. */
+    /** One-time alarm for the next time [start] comes round, removed when it is over. Rings with the usual sounds and the call ringtone. */
     fun quick(q: Quick, template: Alarm, id: Long, now: Long, zone: ZoneId): Alarm {
         val a = template.copy(
             id = id, series = q.rings > 1, start = q.start, byCount = true, maxRings = q.rings, gapMin = q.gap, gapMax = q.gap,
             days = emptySet(), dates = emptySet(), label = "", enabled = true, skipUntil = 0, temporary = true,
+            sounds = template.sounds + SoundMode.PHONE_RINGTONE,
         )
         val today = today(now, zone)
         val day = if (ringsOn(a, today, zone).first() > now) today else today.plusDays(1)
