@@ -9,6 +9,7 @@ import android.provider.Settings as SystemSettings
 import dev.relay.clock.MainActivity
 import dev.relay.clock.ring.RingService
 import dev.relay.clock.widget.Widgets
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -54,7 +55,9 @@ object Clock {
         val notice = fire(ctx, FireReceiver.UPCOMING)
         val notices = if (lead > 0) s.alarms.mapNotNull { a -> s.nextRing(a, now, zone)?.minus(lead) } else emptyList()
         // Also when "all off" ends, so that the widgets stop saying it.
-        val noticeAt = (notices + listOfNotNull(s.pausedUntil.takeIf { it > 0 }?.plus(1))).filter { it > now }.minOrNull()
+        // And at midnight while an alarm is on, when "tomorrow" becomes "today".
+        val midnight = if (s.armedAt > 0 || s.pausedUntil > 0) Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() else null
+        val noticeAt = (notices + listOfNotNull(s.pausedUntil.takeIf { it > 0 }?.plus(1), midnight)).filter { it > now }.minOrNull()
         if (noticeAt != null) am.setExact(AlarmManager.RTC, noticeAt, notice) else am.cancel(notice)
 
         val timerEnd = s.timers.filter { it.running }.minOfOrNull { it.endElapsed }
